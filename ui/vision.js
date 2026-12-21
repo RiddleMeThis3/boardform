@@ -20,6 +20,7 @@ function readGraph(raw) {
     throw Error('The diagram is too large or incomplete. Crop to a smaller section and analyze again.');
   const graph = {
       title: cleanInk(raw.title, 100),
+      kind: raw.kind === 'architecture' ? 'architecture' : 'diagram',
       nodes: [],
       arrows: [],
       review: inkList(raw.review, 8, 250),
@@ -38,6 +39,7 @@ function readGraph(raw) {
     const alternatives = [...new Set(inkList(t.alternatives, 2, 180))].filter((s) => s !== label);
     graph.nodes.push({
       id: t.id,
+      section: cleanInk(t.section, 80),
       label,
       shape,
       notes: inkList(t.notes, 50, 1000),
@@ -49,7 +51,7 @@ function readGraph(raw) {
   }
   if (!graph.nodes.length)
     throw Error('No diagram found. Try a closer crop or add a little context about what is on the board.');
-  const links = new Set();
+  const links = new Map();
   for (const t of raw.arrows) {
     if (!t || !ids.has(t.from) || !ids.has(t.to) || t.from === t.to) {
       skipped++;
@@ -57,9 +59,13 @@ function readGraph(raw) {
     }
     const label = cleanInk(t.label, 80),
       key = JSON.stringify([t.from, t.to, label]);
-    if (links.has(key)) continue;
-    links.add(key);
-    graph.arrows.push({ from: t.from, to: t.to, label, uncertain: t.uncertain === true });
+    if (links.has(key)) {
+      if (t.uncertain) links.get(key).uncertain = true;
+      continue;
+    }
+    const item = { from: t.from, to: t.to, label, uncertain: t.uncertain === true };
+    links.set(key, item);
+    graph.arrows.push(item);
   }
   if (skipped)
     graph.review.unshift(
@@ -97,7 +103,9 @@ function graphDraft(graph, title, layout, style) {
         c = map.get(t.to);
       if (a && c && a !== c) doc.edges.push(edge(a, c, t.label.trim(), 'auto', t.uncertain));
     }
-  if (layout === 'photo') {
+  if (useOverview(graph, layout)) {
+    arrangeOverview(doc, graph, map, !style || style.base);
+  } else if (layout === 'photo') {
     for (let a of doc.nodes) {
       let scale = 0.96;
       for (let c of doc.nodes)
@@ -107,6 +115,7 @@ function graphDraft(graph, title, layout, style) {
     }
   } else tidy(doc, true);
   doc.photoAnalysis = copy(graph);
+  doc.photoLayout = layout;
   doc.description = graph.nodes
     .flatMap((t) => ['[' + t.shape + '] ' + t.label, ...t.notes.map((s) => '- ' + s)])
     .concat(
@@ -168,7 +177,7 @@ function syncVision() {
   $('#visionOptions summary').textContent = mode ? 'Context & reanalysis' : 'Read the handwriting';
   $('#visionHelp').textContent = mode
     ? 'Edit context here and choose Analyze again for a new draft. You can restore the previous draft.'
-    : 'Read labels, shapes, arrows and bullet points together. Add any names or terms that are hard to make out.';
+    : 'Boardform groups system diagrams and puts smaller details in notes. Add any hard-to-read names below.';
   const run = $('#visionRun [data-act="analyzePhoto"]');
   run.disabled = busy || scan.busy || scan.cropping || !native;
   run.classList.toggle('thinking', busy);
@@ -202,7 +211,12 @@ function syncVision() {
       scan.graph.arrows.filter((t) => t.uncertain).length;
     const pill = $('#uncertainCount');
     if (pill) {
-      pill.textContent = count ? count + ' to check' : 'Review labels';
+      if (!count) scan.onlyUnclear = false;
+      pill.hidden = !count;
+      pill.textContent = scan.onlyUnclear ? 'Show all · ' + count + ' left' : count + ' to check';
+      pill.title = scan.onlyUnclear ? 'Show all readings' : 'Show flagged readings only';
+      pill.setAttribute('aria-pressed', String(!!scan.onlyUnclear));
+      $('#visionReview').classList.toggle('onlyUnclear', !!scan.onlyUnclear);
       pill.classList.toggle('hasIssues', !!count);
     }
   }
@@ -219,6 +233,8 @@ function resetReading() {
     mode: 'text',
     graph: null,
     previousGraph: null,
+    onlyUnclear: false,
+    graphLayout: null,
     visionMessage: '',
     visionError: false,
     previewID: null,
@@ -274,13 +290,17 @@ window.addEventListener('resize', () => {
 function graphRows() {
   const g = scan.graph;
   if (!g) return;
+  const grouped = useOverview(g, 'auto');
   const shapeRow = (t) => `<div data-ink="${t.id}" class="inkRow ${t.uncertain ? 'unclear' : ''}">
   <div class="row inkMain"><span class="inkNumber">${t.id}</span><input value="${esc(t.label)}" data-ink-key="label" maxlength="180" placeholder="Unreadable" aria-label="Shape ${t.id} label">
   <select data-ink-key="shape" aria-label="Shape ${t.id} type">${roleKeys.map((k) => opt(k, roles[k].label, t.shape)).join('')}</select>
   ${btn('inkRemove:' + t.id, 'X', 'Remove shape and its links', '', 14)}</div>
   <div class="row inkActions">${t.uncertain ? act('inkConfirm:' + t.id, 'Confirm', 'Check', 'inkConfirm') : ''}
   ${t.uncertain ? t.alternatives.map((word, i) => act('inkAlt:' + t.id + '-' + i, esc(word), null, 'inkAlt')).join('') : ''}
+  ${grouped ?
+    act('inkGroup:' + t.id, esc(t.section || 'Section'), null, 'inkSection') : ''}
   ${act('inkNotes:' + t.id, t.notes.length ? t.notes.length + ' notes' : 'Add note', null, 'inkNotes')}</div>
+  <input data-ink-key="section" maxlength="80" list="inkSections" value="${esc(t.section || '')}" aria-label="Section for shape ${t.id}" placeholder="Section name or blank for none" hidden>
   <textarea rows="2" maxlength="6000" data-ink-key="notes" aria-label="Bullet points for shape ${t.id}" placeholder="One point per line" hidden>${esc(t.notes.join('\n'))}</textarea>
  </div>`;
   const select = (e, k, i) =>
@@ -293,7 +313,8 @@ function graphRows() {
  <div class="row"><input data-arrow-key="label" maxlength="80" value="${esc(e.label)}" aria-label="Arrow ${i + 1} label" placeholder="Optional arrow label">
  ${e.uncertain ? act('inkCheck:' + i, 'Confirm direction', 'Check', 'inkConfirm') : ''}</div></div>`;
   $('#visionReview').innerHTML =
-    `<div class="pair reviewHead"><h3>${g.nodes.length} shapes</h3><span id="uncertainCount"></span></div>
+    `<div class="pair reviewHead"><h3>${g.nodes.length} shapes</h3><button type="button" class="line" id="uncertainCount" data-act="inkFilter"></button></div>
+ <datalist id="inkSections">${[...new Set(g.nodes.map(t => t.section).filter(Boolean))].map(name => '<option value="' + esc(name) + '"></option>').join('')}</datalist>
  <p class="sub">Click a label to see the handwriting. Check the highlighted readings and arrow directions before saving.</p>
  ${scan.previousGraph ? act('undoVision', 'Restore previous AI draft', 'Undo2', 'link') : ''}
  ${g.review.map((s) => '<div class="inkWarning">' + esc(s) + '</div>').join('')}
@@ -335,6 +356,9 @@ function setupVision() {
         const count = n.notes.length;
         t.closest('[data-ink]').querySelector('.inkNotes').textContent =
           count ? count + (count === 1 ? ' note' : ' notes') : 'Add note';
+      } else if (t.dataset.inkKey === 'section') {
+        n.section = cleanInk(t.value, 80);
+        t.closest('[data-ink]').querySelector('.inkSection').textContent = n.section || 'Section';
       } else n[t.dataset.inkKey] = t.value;
       if (t.dataset.inkKey === 'label')
         for (let option of $$('[data-arrow-key] option'))
@@ -358,6 +382,20 @@ function inkAction(a, v) {
     n = g.nodes.find((t) => t.id === id),
     e = g.arrows[id];
   switch (a) {
+    case 'inkFilter':
+      scan.onlyUnclear = !scan.onlyUnclear;
+      syncVision();
+      if (scan.onlyUnclear) {
+        const next = g.nodes.find(t => t.uncertain);
+        if (next) showInk(next.id);
+      }
+      return;
+    case 'inkGroup': {
+      const input = $('[data-ink="' + id + '"] [data-ink-key="section"]');
+      input.hidden = !input.hidden;
+      if (!input.hidden) input.focus();
+      return;
+    }
     case 'inkRemove':
       g.nodes = g.nodes.filter((t) => t.id !== id);
       g.arrows = g.arrows.filter((t) => t.from !== id && t.to !== id);
@@ -456,6 +494,7 @@ function reviewReading(proposal, context) {
   const graph = readGraph(proposal);
   if (scan.graph) scan.previousGraph = { graph: scan.graph, title: scan.title, context: scan.context };
   scan.graph = graph;
+  scan.onlyUnclear = false;
   scan.mode = 'ai';
   scan.previewID = null;
   scan.context = context;

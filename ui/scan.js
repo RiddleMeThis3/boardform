@@ -264,7 +264,7 @@ function startScan(reference = false) {
  <div class="col scanLeft">
   <div id="photoBox"></div><div class="pair" id="photoTools"></div><div id="photoZoom" hidden></div>
   <div class="pair"><h3>Diagram preview</h3><span class="sub" id="totals"></span></div>
-  <div id="draftPreview"></div>
+  <div id="draftPreview"></div><p id="overviewHint" class="sub" hidden></p>
  </div>
  <div class="scanRight">
   <label class="field" style="margin-top:0" for="scanTitle">Board name</label>
@@ -276,17 +276,21 @@ function startScan(reference = false) {
   <div id="scanMsg" class="sub"></div>
   <details><summary>Flow examples</summary><div class="sub">Use a label again to link to the same shape. Question marks create decisions. Use [type] or [type|variation] to apply a saved style.<br><br>Start → [process|Slate] Review → Approved?<br>Yes: Publish<br>No: Revise → Review<br>Review: Check spelling | Check prices<br><br>For a custom arrow label use<br>Review → {Approved} Publish</div></details>
   </div><label for="scanStyle" class="field">Diagram style</label><select id="scanStyle">${opt('base', 'Boardform', !scan.reference && !styleLibrary.current ? 'base' : '')}${opt('active', 'Current board', scan.reference ? 'active' : '')}${styleLibrary.list.map((p, i) => opt(String(i), p.name, !scan.reference && p.name === styleLibrary.current ? String(i) : '')).join('')}</select>
-  <label for="arrange" class="field">Arrange shapes</label><select id="arrange"><option value="flow">Tidy flow</option><option value="photo" disabled>Follow photo positions</option><option value="none">Shapes only · skip arrows</option></select>
+  <label for="arrange" class="field">Arrange shapes</label><select id="arrange"><option value="auto" hidden>Automatic</option><option value="overview" hidden>System overview</option><option value="flow" selected>Tidy flow</option><option value="photo" disabled>Follow photo positions</option><option value="none">Shapes only · skip arrows</option></select>
  </div></div>
  <div class="actions"><span class="sub grow row">${ic('HardDrive', 16)} <span id="scanSaveHint">Boards save on this Mac</span></span>${act('close', 'Cancel')}${act('generate', reference ? 'Create new copy' : 'Create diagram', 'WandSparkles', 'primary')}</div>`,
     true,
   );
+  // Keep layout controls reachable even on a long list of handwriting corrections.
+  $('.scanRight').append($('#visionReview'));
   setupVision();
   if (reference && b.photoAnalysis) {
     try {
       scan.graph = readGraph(b.photoAnalysis);
       scan.mode = 'ai';
       scan.context = b.photoContext || '';
+      scan.graphLayout = b.photoLayout || null;
+      if (b.photoBase) $('#scanStyle').value = 'base';
       $('#visionOptions').open = false;
     } catch {}
   }
@@ -315,13 +319,25 @@ function updateDraft() {
   syncVision();
   scan.outline = $('#outline').value;
   scan.title = $('#scanTitle').value;
-  scan.layout = $('#arrange').value;
+  const arrange = $('#arrange');
+  for (let mode of ['auto', 'overview']) arrange.querySelector('[value="' + mode + '"]').hidden = !aiActive();
+  if (aiActive() !== !!scan.showingGraph) {
+    if (aiActive()) {
+      scan.textLayout = arrange.value;
+      arrange.value = scan.graphLayout || 'auto';
+    } else {
+      scan.graphLayout = scan.graph ? arrange.value : null;
+      arrange.value = scan.textLayout || 'flow';
+    }
+    scan.showingGraph = aiActive();
+  }
+  scan.layout = arrange.value;
   let preset = $('#scanStyle').value,
     style =
       preset === 'active'
         ? b
         : preset === 'base'
-          ? { style: 'neutral', guide: newGuide() }
+          ? { style: 'neutral', guide: newGuide(), base: true }
           : styleLibrary.list[+preset];
   let out = awaitingVision()
     ? blank(scan.title)
@@ -332,6 +348,15 @@ function updateDraft() {
   $('#draftPreview').innerHTML = out.nodes.length
     ? svgDoc(out)
     : '<span class="sub">Add a photo or describe your diagram</span>';
+  $('#overviewHint').hidden = true;
+  if (aiActive()) {
+    arrange.querySelector('[value="auto"]').textContent =
+      'Automatic · ' + (useOverview(scan.graph, 'auto') ? 'system overview' : 'tidy flow');
+    if (useOverview(scan.graph, scan.layout)) {
+      $('#overviewHint').hidden = false;
+      $('#overviewHint').textContent = overviewSummary(out);
+    }
+  }
   $('#totals').textContent = out.nodes.length
     ? out.nodes.length + ' shapes · ' + out.edges.length + ' links'
     : '';
@@ -455,10 +480,27 @@ async function scanPhoto(data, forceText = false, adjusted = false) {
   scan.camera = false;
   scan.photo = data;
   scan.items = [];
-  scan.busy = scan.mode === 'text';
+  const orient = native && !same && !adjusted && !forceText;
+  scan.busy = orient || scan.mode === 'text';
   scan.status = '';
   showPhoto();
   updateDraft();
+  if (orient) {
+    const img = $('#photoBox img');
+    await img.decode().catch(() => {});
+    if (current !== scan || version !== scanVersion || modal !== 'scan') return;
+    if (img.naturalHeight > img.naturalWidth) {
+      const turn = await bridge('photoTurn', { data: data.split(',')[1] }).catch(() => 0);
+      if (current !== scan || version !== scanVersion || modal !== 'scan') return;
+      if (turn) {
+        const area = { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
+        return scanPhoto(imagePart(img, area, turn), false, true);
+      }
+    }
+    scan.busy = false;
+    showPhoto();
+    updateDraft();
+  }
   if (!scan.busy) {
     if (aiActive()) displayGraph();
     return;
@@ -494,8 +536,8 @@ function imagePart(img, r, turn) {
   c.height = turn ? r.w : r.h;
   let g = c.getContext('2d');
   if (turn) {
-    g.translate(c.width, 0);
-    g.rotate(Math.PI / 2);
+    g.translate(turn < 0 ? 0 : c.width, turn < 0 ? c.height : 0);
+    g.rotate(turn < 0 ? -Math.PI / 2 : Math.PI / 2);
   }
   g.drawImage(img, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
   return c.toDataURL('image/jpeg', 0.94);
@@ -600,9 +642,13 @@ async function scanAction(a, v) {
           ($('#outline').value.trim() ? '\n' : '') +
           'Idea then Research then Ready?\nReady? → Yes: Launch\n- Notify the team\nReady? → No: Revise\nRevise → Research';
         return updateDraft();
-      case 'browse':
-        if (native) return await scanPhoto(await bridge('photo'));
-        return $('#picture').click();
+      case 'browse': {
+        if (!native) return $('#picture').click();
+        const ref = scan, version = scanVersion;
+        const photo = await bridge('photo');
+        if (photo && ref === scan && version === scanVersion) await scanPhoto(photo);
+        return;
+      }
       case 'rotate': {
         let img = $('#photoBox img');
         return await scanPhoto(
@@ -657,6 +703,9 @@ async function scanAction(a, v) {
       case 'generate': {
         if (scan.req || scan.cropping || awaitingVision()) return;
         let out = scan.result;
+        if (aiActive()) {
+          out.photoBase = $('#scanStyle').value === 'base';
+        }
         out.photoContext = aiActive() ? scan.context || '' : '';
         if (!out?.nodes.length || scan.busy) return;
         out.photo = scan.photo;

@@ -20,6 +20,7 @@ The first launch opens an editable example. Use **⌘N** for a blank board. The 
 ## Work the way you draw
 
 - **Capture** your board from an iPhone, a Mac camera, a file or the clipboard. Crop out the room, add unfamiliar names, then choose an agent or local text recognition.
+- **Arrange** system maps automatically. The agent groups smaller details into notes. Boardform builds collapsible sections, checks label size and routes links around shapes. Choose **Tidy flow** or **Follow photo positions** to compare layouts from the same scan.
 - **Review** handwritten labels against magnified areas of the photo. Check ambiguous arrows and repeated labels before creating a new board.
 - **Edit** shapes, notes, branches, swimlanes and dependencies. Change a shape's meaning independently of its color variation. Hover for notes, click for details.
 - **Reuse** a group with ⌘D, or copy and paste it between boards with ⌘C and ⌘V. Nested items, internal connections and dependencies stay together.
@@ -50,7 +51,7 @@ Both paths use the same [edit contract](ui/edit-schema.json), [photo contract](u
 
 Boards live in `~/Library/Application Support/Boardform/Boards/`. They can include photos and notes. Treat editable JSON exports as private.
 
-- Sending an in-app request shares the diagram and notes with the selected provider. Direct photo analysis sends the working image, context and, for large boards, overlapping close-ups. Use **Local text** for offline scanning.
+- Sending an in-app request shares the diagram and notes with the selected provider. Direct photo analysis sends the working image, context and, for wide or tall images at least 1,200 pixels on the long edge, overlapping close-ups. Use **Local text** for offline scanning.
 - MCP sharing is off by default. It uses standard input and output and a local macOS message port. While enabled, other local clients in your login session can request the shared content. Clients may forward it to their own providers. Sharing ends when you switch boards, quit, stop sharing or reach the 30-minute limit. A board share does not grant photo access.
 - The optional iPhone QR receiver uses a short-lived, unencrypted HTTP link. Use only on trusted Wi-Fi. See the [guide](GUIDE.md) for Continuity Camera and other options.
 

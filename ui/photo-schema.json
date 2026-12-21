@@ -4,6 +4,10 @@
     "title": {
       "type": "string"
     },
+    "kind": {
+      "type": "string",
+      "enum": ["architecture", "diagram"]
+    },
     "nodes": {
       "type": "array",
       "items": {
@@ -14,6 +18,10 @@
           },
           "label": {
             "type": "string"
+          },
+          "section": {
+            "type": "string",
+            "description": "Shared heading of a visibly grouped set of components, or an empty string."
           },
           "shape": {
             "type": "string",
@@ -56,6 +64,7 @@
         "required": [
           "id",
           "label",
+          "section",
           "shape",
           "x",
           "y",
@@ -102,6 +111,7 @@
   },
   "required": [
     "title",
+    "kind",
     "nodes",
     "arrows",
     "review"

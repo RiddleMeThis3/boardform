@@ -359,6 +359,8 @@ async function workspaceAction(a, v, el) {
       const doc = bareBoard(b);
       delete doc.instructions;
       delete doc.photoAnalysis;
+      delete doc.photoLayout;
+      delete doc.photoBase;
       delete doc.photoContext;
       doc.description = '';
       doc.sheet = {};

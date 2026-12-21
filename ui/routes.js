@@ -204,7 +204,16 @@ function intelligentRoute(e, a, c, doc, map) {
       clearRun(s, t, others)
     )
       middle = [];
-    else middle = searchChannels(u, v, boxes) || plan;
+    else {
+      middle = searchChannels(u, v, boxes);
+      // On dense boards full-size gutters may overlap. Try a tighter channel
+      // before falling back to a path that could pass through another shape.
+      if (!middle) {
+        const tight = map.obstacles?.get(2) || routeBoxes(doc, map, 2);
+        map.obstacles?.set(2, tight);
+        middle = searchChannels(shifted(s, src, 3), shifted(t, dst, 3), tight) || plan;
+      }
+    }
   }
   const p = simplifyPath([s, ...middle, t]);
   if (p.length < 2) return { path: 'M' + s, l: s };

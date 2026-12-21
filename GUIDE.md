@@ -1,4 +1,4 @@
-# Boardform 2.0
+# Boardform 2.3
 
 A small Mac app for turning a whiteboard photo or typed outline into a saved, editable diagram. The board uses the 2:1 proportions of an 8 × 4 ft whiteboard.
 
@@ -36,18 +36,24 @@ Photos arrive in review so you can confirm the transcription before creating a b
 
 ## Read a handwritten board
 
-1. Choose **Scan board** and add an iPhone photo, drop or paste an image, or choose **Camera**. To retry a photo you already saved, open that board and choose **View source photo**. Rotate or crop the image to remove anything you don't want included.
+1. Choose **Scan board** and add an iPhone photo, drop or paste an image, or choose **Camera**. To retry a photo you already saved, open that board and choose **View source photo**. **Choose file** accepts images even if Finder cannot identify their type. Boardform checks the file contents and accepts images up to 60 MB. For portrait photos, it checks the direction of the writing locally and rotates only when at least four lines agree and account for at least three quarters of the votes. You can rotate or crop the image yourself before sending it.
 2. The **Agent** tab opens first. Select your preferred reader. Add names, acronyms or a sentence about the diagram if useful. For instance, “The top box says AR. This is our invoice approval process.” Choose **Analyze with Codex** or **Analyze with Claude Code**. Boardform asks the model to read handwriting, shapes, arrowheads and bullet points together. A poor local text reading won't be included in the request.
-3. Click a label to see the corresponding area magnified. The highlight is an estimate. Use the expand button to inspect the whole picture. Check flagged words, select an alternative or type a correction, then confirm. You can change a shape, edit its notes, add missing steps and remove extras. Check even the unflagged readings. AI can misread or omit content.
+3. Click the count marked **to check** to show only flagged readings. Click **Show all** to return. Click a label to see the corresponding area magnified. The highlight is an estimate. Use the expand button to inspect the whole picture. Check flagged words, select an alternative or type a correction, then confirm. You can change a shape, edit its notes, add missing steps and remove extras. Check even the unflagged readings. AI can misread or omit content.
 4. Under **Connections**, check each arrow's endpoints, direction and label. Each shape has a number so two boxes can share the same name. Correcting a word keeps its links intact. Unconfirmed labels get a reminder in their details and uncertain arrows use dashed lines. To retry, expand **Context & reanalysis**. **Restore previous AI draft** brings back your last review in this window.
-5. Choose **Tidy flow**, **Follow photo positions** or **Shapes only**. Check **Diagram preview**, then choose **Create diagram**. A saved source opens with **Create new copy** so the existing board stays intact. The source review preserves the analysis as it was when you created the board. Later edits on the canvas belong to the drawing.
+5. **Automatic** uses a system overview for architecture, named groups and dense scans. Short flows keep their sequence. You can also choose **System overview**, **Tidy flow**, **Follow photo positions** or **Shapes only** without sending the image again. Check **Diagram preview**, then choose **Create diagram**. A saved source opens with **Create new copy** so the existing board stays intact. The source review preserves the analysis as it was when you created the board. Later edits on the canvas belong to the drawing.
 6. Drag shapes to rearrange them. Click one to edit its label, type, variation, optional line icon, size or bullet points. Hover to read the notes. Drag from a blue dot to another shape to connect them. Click an arrow to change its direction, endpoints, label, path or dash pattern. Undo works with ⌘Z.
+
+### System overview
+
+The agent keeps major components as shapes and groups minor details, examples and action lists into notes. During review, click the section name or **Section** under a component to move it. Enter a shared name to group components, or clear the field to remove the grouping. A section with one member becomes a note. Use the minus sign on a section to collapse it on the canvas.
+
+Boardform compares column layouts in photo order, checks label size and searches for paths around other shapes. Matching arrows in opposite directions become one two-headed link. A question mark flags an uncertain name. Dashed links need a direction or endpoint check. Uncertain arrow captions go into the starting shape’s notes and stay editable in the source review. Confirm the arrow to put the caption on the line. The automatic layout can still contain crossing wires. Check the preview before printing and use the poster option for especially dense boards.
 
 ### Photo privacy
 
 Direct photo analysis starts only when you choose **Analyze** or **Analyze again**. Boardform uses the same provider you selected for diagram editing. To work with an external MCP client instead, use the separate sharing control described above.
 
-The request includes the working image, optional context and instructions to produce an editable diagram. Larger wide or tall boards also include two overlapping close-ups. Boardform removes EXIF and IPTC headers from the request images. Everything visible in the selected photo, including the background, may be read. Crop sensitive material first or use **Local text**. Boardform removes its temporary request files when the analysis finishes. **Stop** cancels the local process. It cannot recall content already transmitted or reverse usage.
+The request includes the working image, optional context and instructions to produce an editable diagram. Wide or tall images with an aspect ratio of at least 1.32 and a long edge of at least 1,200 pixels also include two overlapping close-ups. Boardform removes EXIF and IPTC headers from the request images. Everything visible in the selected photo, including the background, may be read. Crop sensitive material first or use **Local text**. Boardform removes its temporary request files when the analysis finishes. **Stop** cancels the local process. It cannot recall content already transmitted or reverse usage.
 
 ### Work offline
 
@@ -174,6 +180,7 @@ The build script also accepts a destination ending in .app. It signs the applica
 - AgentRunner.swift runs the selected client for direct prompts, image attachments, timeouts and cancellation.
 - BoardBridge.swift handles MCP standard input and output, local message delivery and tool discovery.
 - ui/agent.js manages sharing and review. ui/operations.js validates edits on a copy. ui/edit-schema.json defines the edit language.
+- ui/overview.js groups system components, compares layout options and assigns connector ports.
 - ui/vision.js, ui/vision.css and ui/photo-schema.json define the structured photo review, close-ups, corrections and diagram conversion.
 - ui/clipboard.js handles selection copies, nested groups and internal links.
 - ui/model.js defines the board data, standardized types and layout.

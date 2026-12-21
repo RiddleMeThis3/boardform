@@ -96,6 +96,20 @@ final class BoardBridge {
     else { return [:] }
     return doc
   }
+  // The CLI requires a fully specified schema. Existing MCP clients can still
+  // send their original graph without classification or section metadata.
+  private static func scanContract() -> Object {
+    var graph = contract("photo-schema")
+    guard var properties = graph["properties"] as? Object,
+      var nodes = properties["nodes"] as? Object, var item = nodes["items"] as? Object
+    else { return graph }
+    graph["required"] = (graph["required"] as? [String])?.filter { $0 != "kind" }
+    item["required"] = (item["required"] as? [String])?.filter { $0 != "section" }
+    nodes["items"] = item
+    properties["nodes"] = nodes
+    graph["properties"] = properties
+    return graph
+  }
   private static var tools: [Object] {
     let empty: Object = ["type": "object", "properties": Object(), "additionalProperties": false]
     func tool(_ name: String, _ description: String, _ schema: Object, _ reads: Bool = true)
@@ -125,10 +139,10 @@ final class BoardBridge {
         empty),
       tool(
         "board_transcribe",
-        "Suggest a structured graph from the explicitly shared scan for human review. Use the scanID returned by board_photo.",
+        "Suggest a structured graph from the explicitly shared scan for human review. Use the scanID returned by board_photo. For system maps set kind to architecture, group nodes by section and preserve details as notes.",
         [
           "type": "object",
-          "properties": ["scanID": ["type": "string"], "graph": contract("photo-schema")] as Object,
+          "properties": ["scanID": ["type": "string"], "graph": scanContract()] as Object,
           "required": ["scanID", "graph"], "additionalProperties": false,
         ], false),
     ]

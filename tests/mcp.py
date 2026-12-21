@@ -37,7 +37,12 @@ try:
     assert send('initialize',{'protocolVersion':'2025-06-18'})['protocolVersion']=='2025-06-18'
     send('notifications/initialized',ident=None)
     assert send('ping')=={}
-    assert len(send('tools/list')['tools'])==5
+    tools={t['name']:t for t in send('tools/list')['tools']}
+    assert len(tools)==5
+    contract=tools['board_transcribe']['inputSchema']['properties']['graph']
+    item=contract['properties']['nodes']['items']
+    assert 'kind' in contract['properties'] and 'kind' not in contract['required']
+    assert 'section' in item['properties'] and 'section' not in item['required']
     assert call('board_read')['isError']
     app=subprocess.Popen([binary],env=env)
     board=wait_for('board_read',lambda doc:doc['title']=='Product launch')

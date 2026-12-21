@@ -307,3 +307,22 @@
     max-width: 101px;
   }
 }
+#visionReview.onlyUnclear :is(.inkRow, .wireRow):not(.unclear) {
+  display: none;
+}
+#visionReview .inkSection {
+  max-width: 138px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #536879;
+}
+#visionReview .inkRow [data-ink-key="section"] {
+  margin-top: 4px;
+}
+#visionReview #uncertainCount[aria-pressed="true"] {
+  border-color: #bc9d62;
+}
+#overviewHint {
+  line-height: 1.4;
+}

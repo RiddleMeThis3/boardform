@@ -257,6 +257,8 @@ function validate(obj) {
   if (obj.photoAnalysis && b.photo)
     try {
       b.photoAnalysis = readGraph(obj.photoAnalysis);
+      if (['auto', 'overview', 'flow', 'photo', 'none'].includes(obj.photoLayout)) b.photoLayout = obj.photoLayout;
+      if (obj.photoBase === true) b.photoBase = true;
       b.photoContext = String(obj.photoContext || '').slice(0, 2100);
     } catch {}
   readExtras(obj, b, m);

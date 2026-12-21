@@ -304,6 +304,7 @@ const wg = wide.getContext('2d'),
   sourceImg = new Image();
 sourceImg.src = 'data:image/jpeg;base64,' + image;
 await sourceImg.decode();
+expect(await bridge('testPhotoInput', { image }), 'File validation and conservative rotation');
 wg.drawImage(sourceImg, 0, 0, wide.width, wide.height);
 startScan();
 await scanPhoto(wide.toDataURL('image/jpeg'));

@@ -52,8 +52,8 @@ if 'SIMULATE_FAILURE' in prompt:
  sys.exit(1)
 if 'SIMULATE_DELAY' in prompt:time.sleep(10)
 def shape(i,label,x,y,role):
- return {'id':i,'label':label,'shape':role,'x':x,'y':y,'notes':['Read the top line'] if i==2 else [],'uncertain':i==2,'alternatives':['Access?'] if i==2 else []}
-result={'title':'Handwriting sample','nodes':[shape(1,'Review',135,410,'process'),shape(2,'Assess?',475,410,'decision'),shape(3,'Review',851,410,'process'),shape(4,'',475,800,'document')],'arrows':[{'from':1,'to':2,'label':'','uncertain':False},{'from':2,'to':3,'label':'Yes','uncertain':False},{'from':4,'to':2,'label':'No','uncertain':True}],'review':['Check the bottom label.']}
+ return {'id':i,'section':'','label':label,'shape':role,'x':x,'y':y,'notes':['Read the top line'] if i==2 else [],'uncertain':i==2,'alternatives':['Access?'] if i==2 else []}
+result={'kind':'diagram','title':'Handwriting sample','nodes':[shape(1,'Review',135,410,'process'),shape(2,'Assess?',475,410,'decision'),shape(3,'Review',851,410,'process'),shape(4,'',475,800,'document')],'arrows':[{'from':1,'to':2,'label':'','uncertain':False},{'from':2,'to':3,'label':'Yes','uncertain':False},{'from':4,'to':2,'label':'No','uncertain':True}],'review':['Check the bottom label.']}
 assert set(result)==set(schema['required'])
 for key in ('nodes','arrows'):
  for row in result[key]:assert set(row)==set(schema['properties'][key]['items']['required'])

@@ -20,7 +20,7 @@ for test in editor reopen; do
   grep -q "$test passed" "$tmp/$test.log"
 done
 test -s "$tmp/editor/Size check.pdf"
-for test in controls workflows; do
+for test in controls workflows overview; do
   for size in regular compact; do
     folder="$tmp/$test-$size"
     mkdir "$folder"

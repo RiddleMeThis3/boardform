@@ -29,7 +29,14 @@ function linesFor(text, width, size, face = font, weight = 600, max = 3) {
 function titleSVG(doc, edit) {
   if (!doc.showTitle) return '';
   const { rows, size } = linesFor(doc.title || 'Untitled board', 890, doc.guide.title, faceOf(doc), 600, 1);
-  return `<g ${edit ? 'class="boardname" data-act="rename"' : ''} transform="translate(62 82)"><text fill="${ink}" font-size="${size}" letter-spacing="-.85" font-weight="600">${esc(rows.join(' '))}</text></g>`;
+  const review = doc.photoLayout && doc.photoAnalysis && useOverview(doc.photoAnalysis, doc.photoLayout)
+    ? [doc.nodes.some(n => n.label.endsWith(' ?')) && 'labels with ?', doc.edges.some(e => e.dash) && 'dashed links']
+        .filter(Boolean).join(' and ')
+    : '';
+  const hint = review
+    ? `<text x="1378" y="76" font-size="17" text-anchor="end" fill="#526576">Check ${review}</text>`
+    : '';
+  return `${hint}<g ${edit ? 'class="boardname" data-act="rename"' : ''} transform="translate(62 82)"><text fill="${ink}" font-size="${size}" letter-spacing="-.85" font-weight="600">${esc(rows.join(' '))}</text></g>`;
 }
 function nodeSVG(doc, n, edit = false, selected = false, ports = false) {
   n = { ...typeDefaults(doc, n.role), ...n };

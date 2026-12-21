@@ -12,6 +12,16 @@ enum BoardError: Error, LocalizedError {
     return nil
   }
 }
+func selectedPhoto(_ url: URL) throws -> Data {
+  let info = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+  guard info.isRegularFile == true, let size = info.fileSize, size <= 60_000_000 else {
+    throw BoardError.problem("Choose an image file smaller than 60 MB.")
+  }
+  guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+    let type = CGImageSourceGetType(source), UTType(type as String)?.conforms(to: .image) == true
+  else { throw BoardError.problem("This file isn’t a readable image. Choose a JPEG, HEIC or PNG.") }
+  return try jpeg(source).1
+}
 func jpeg(_ source: CGImageSource, size: Int = 3600) throws -> (CGImage, Data) {
   let options: [CFString: Any] = [
     kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -24,6 +34,32 @@ func jpeg(_ source: CGImageSource, size: Int = 3600) throws -> (CGImage, Data) {
   guard let data = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.89])
   else { throw BoardError.problem("Cannot encode this image.") }
   return (img, data)
+}
+// Vision reports the direction of the text baseline even on sideways pages.
+// Stay conservative for portrait diagrams and mixed-direction annotations.
+func photoTurn(_ data: Data) -> Int {
+  guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+    let (image, _) = try? jpeg(source, size: 1440) else { return 0 }
+  let request = VNRecognizeTextRequest()
+  request.recognitionLevel = .accurate
+  request.usesLanguageCorrection = false
+  do { try VNImageRequestHandler(cgImage: image).perform([request]) } catch { return 0 }
+  var votes = [Int: Int]()
+  for box in request.results ?? [] {
+    guard let line = box.topCandidates(1).first, line.string.count >= 3 else { continue }
+    let dx = (box.topRight.x - box.topLeft.x) * CGFloat(image.width)
+    let dy = (box.topRight.y - box.topLeft.y) * CGFloat(image.height)
+    let turn = abs(dy) > 2 * abs(dx) ? (dy > 0 ? 1 : -1) : 0
+    votes[turn, default: 0] += 1
+  }
+  return dominantTurn(votes)
+}
+func dominantTurn(_ votes: [Int: Int]) -> Int {
+  for turn in [-1, 1] {
+    let n = votes[turn, default: 0]
+    if n >= 4 && 4 * n >= 3 * votes.values.reduce(0, +) { return turn }
+  }
+  return 0
 }
 func readText(_ image: CGImage) throws -> [[String: Any]] {
   let request = VNRecognizeTextRequest()
@@ -381,6 +417,19 @@ final class BoardApp: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWit
             upload.setValue(url.fragment, forHTTPHeaderField: "X-Boardform")
             let (_, response) = try await URLSession.shared.data(for: upload)
             replyHandler((response as? HTTPURLResponse)?.statusCode == 200, nil)
+          case "testPhotoInput":
+            guard let jpeg64 = d["image"] as? String, let data = Data(base64Encoded: jpeg64) else {
+              throw BoardError.problem("No test photo")
+            }
+            let file = dataDir.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: file) }
+            try data.write(to: file)
+            let picked = try selectedPhoto(file)
+            try Data("invalid".utf8).write(to: file)
+            let rejected = (try? selectedPhoto(file)) == nil
+            let votes = dominantTurn([-1: 9, 0: 3]) == -1 && dominantTurn([1: 6, -1: 4]) == 0
+              && dominantTurn([1: 3]) == 0 && dominantTurn([1: 8, 0: 1]) == 1
+            replyHandler(!picked.isEmpty && rejected && votes, nil)
           case "testReceive":
             guard let jpeg64 = d["image"] as? String, let data = Data(base64Encoded: jpeg64) else {
               throw BoardError.problem("No test data")
@@ -492,16 +541,29 @@ final class BoardApp: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWit
           replyHandler(true, nil)
         case "photo":
           let panel = NSOpenPanel()
-          panel.allowedContentTypes = [.image]
+          // Downloads and temporary attachments can lack an image type in Finder.
+          // Let the user pick a file, then check the actual bytes with Image I/O.
+          panel.title = "Choose a whiteboard photo"
+          panel.prompt = "Open Photo"
+          panel.message = "Choose a JPEG, HEIC, PNG or another supported image."
+          panel.canChooseFiles = true
+          panel.canChooseDirectories = false
           panel.allowsMultipleSelection = false
-          let answer = await panel.beginSheetModal(for: window)
-          if answer == .OK, let u = panel.url, let src = CGImageSourceCreateWithURL(u as CFURL, nil)
-          {
-            let (_, jpegData) = try jpeg(src)
-            replyHandler("data:image/jpeg;base64," + jpegData.base64EncodedString(), nil)
-          } else {
+          panel.resolvesAliases = true
+          guard await panel.beginSheetModal(for: window) == .OK, let url = panel.url else {
             replyHandler("", nil)
+            return
           }
+          let photo = try await Task.detached(priority: .userInitiated) {
+            try selectedPhoto(url)
+          }.value
+          replyHandler("data:image/jpeg;base64," + photo.base64EncodedString(), nil)
+        case "photoTurn":
+          guard let str = d["data"] as? String, let bytes = Data(base64Encoded: str) else {
+            replyHandler(0, nil)
+            return
+          }
+          replyHandler(await Task.detached(priority: .userInitiated) { photoTurn(bytes) }.value, nil)
         case "ocr", "normalize":
           guard let str = d["data"] as? String, let bytes = Data(base64Encoded: str),
             let src = CGImageSourceCreateWithData(bytes as CFData, nil)
