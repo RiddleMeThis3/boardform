@@ -199,7 +199,7 @@ final class BoardBridge {
           let requested = params["protocolVersion"] as? String ?? ""
           reply([
             "protocolVersion": versions.contains(requested) ? requested : versions[0],
-            "serverInfo": ["name": "boardform", "version": "2.0.1"],
+            "serverInfo": ["name": "boardform", "version": "2.1.0"],
             "capabilities": ["tools": ["listChanged": false]],
           ])
         case "ping": reply([:])

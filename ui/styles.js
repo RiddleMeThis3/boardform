@@ -34,6 +34,15 @@ const nodeRanges = [
   ['border', 0.8, 5],
   ['radius', 0, 22],
 ];
+// A scaled instance may need a larger stored value to produce the same
+// visible type size or stroke as an unscaled neighbor. Keep defaults separate.
+const instanceRanges = [
+  ['width', 1, W / minScale],
+  ['height', 1, H / minScale],
+  ['fontSize', 2, 120],
+  ['border', 0.1, 24],
+  ['radius', 0, 160],
+];
 const isFiniteNumber = (value) => typeof value === 'number' && Number.isFinite(value);
 const isHex = (x) => typeof x === 'string' && /^#[a-f0-9]{6}$/i.test(x);
 const themeOf = (doc) => (doc?.style === 'mono' ? 'mono' : 'neutral');
@@ -57,8 +66,8 @@ function newGuide() {
     ),
   };
 }
-function readOverrides(raw, out) {
-  for (const [key, lo, hi] of nodeRanges) if (isFiniteNumber(raw[key])) out[key] = clamp(raw[key], lo, hi);
+function readOverrides(raw, out, ranges = nodeRanges) {
+  for (const [key, lo, hi] of ranges) if (isFiniteNumber(raw[key])) out[key] = clamp(raw[key], lo, hi);
   if ([400, 500, 600, 700].includes(raw.weight)) out.weight = raw.weight;
   if (['solid', 'dash', 'dot'].includes(raw.outline)) out.outline = raw.outline;
   if (['start', 'middle', 'end'].includes(raw.align)) out.align = raw.align;
@@ -134,12 +143,11 @@ function paint(doc, n) {
   return { name, fill, stroke, text };
 }
 function setType(doc, n, key) {
+  if (key === n.role) return;
   n.role = key;
   n.shape = roles[key].shape;
   n.variant = variantDefault(doc, key);
   n.icon = roles[key].icon || '';
-  delete n.width;
-  delete n.height;
   keep(n, doc);
 }
 function sampleMeanings(doc) {

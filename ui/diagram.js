@@ -100,8 +100,8 @@ function nodeSVG(doc, n, edit = false, selected = false, ports = false) {
       py = -h * ({ circle: 0.392, diamond: 0.25, drum: 0.466 }[s] ?? 0.5);
     marker = `<g transform="translate(${px} ${py})" class="bubble" data-details="${n.id}"><rect x="-13" y="-9" width="26" height="18" rx="1.8" fill="white" stroke="${col.stroke}" stroke-width="1.15"/><path d="M-8-3h6M-8 0h6M-8 3h4" stroke="#4e5966" stroke-width="1.25"/><text fill="#414c57" x="5" y="4.2" text-anchor="middle" font-size="11.5" font-weight="500">${n.notes.filter((v) => v.trim()).length || '+'}</text></g>`;
   }
-  let select = selected
-    ? `<rect x="${-w / 2 - 8}" y="${-h / 2 - 8}" width="${w + 16}" height="${h + 16}" rx="1" fill="none" stroke="#285c86" stroke-width="1.8" stroke-dasharray="5 3" pointer-events="none"/>`
+  let select = selected && !ports
+    ? `<rect x="${-w / 2 - 4}" y="${-h / 2 - 4}" width="${w + 8}" height="${h + 8}" fill="none" stroke="#527797" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" pointer-events="none"/>`
     : '';
   let anchors = ports
     ? `<g class="ports">${[
@@ -186,17 +186,18 @@ function route(e, a, b, bend, doc) {
   }
   return { points: p, path: rounded(p, bend), l };
 }
+const lineScale = (a, c) => clamp(Math.min(a.scale, c.scale), 0.45, 1);
 function edgeSVG(doc, e, map, edit, selected) {
   let a = map.get(e.from),
     b = map.get(e.to);
   if (!a || !b) return '';
   let { path, l } = map.paths?.get(e.id) || connectionRoute(doc, e, a, b, map),
     c = selected ? '#326390' : '#545f6b',
-    stroke = (e.weight ?? doc.guide.line) + (selected ? 1 : 0);
+    stroke = e.weight ?? doc.guide.line;
   const marker = 'url(#arrow' + (selected ? 'Sel' : '') + ')';
   if (e.label && e.route !== 'bottom' && Math.abs(a.y - b.y) < 10) l[1] -= 19;
   let label = '',
-    z = clamp(Math.min(a.scale, b.scale), 0.45, 1);
+    z = lineScale(a, b);
   if (e.label?.trim()) {
     let { rows, size } = linesFor(e.label, 126, 17, faceOf(doc), 500, 2),
       width = Math.max(...rows.map((r) => measurer.measureText(r).width)) + 18,

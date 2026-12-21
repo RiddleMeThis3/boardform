@@ -17,9 +17,15 @@ function boardContext() {
     theme: themeOf(b),
     canvas: { width: W, height: H },
     selection: multi.size ? [...multi] : selected ? [selected] : [],
-    shapes: b.nodes.map((n) =>
-      pick(n, 'id label role variant x y width height parent notes details depends'),
-    ),
+    shapes: b.nodes.map((n) => {
+      const { w, h } = bounds(n, b);
+      return {
+        ...pick(n, 'id label role variant x y parent notes details depends'),
+        width: +w.toFixed(2),
+        height: +h.toFixed(2),
+        scale: n.scale,
+      };
+    }),
     frames: b.frames.map((f) => pick(f, 'id label kind tone x y w h parent collapsed')),
     arrows: b.edges.map((e) => pick(e, 'id from to label pattern dash ends')),
     types: roleKeys.map((role) => ({
@@ -169,10 +175,11 @@ function planChanges(proposal) {
         log.push('Move ' + name(n) + ' · ' + n.x + ', ' + n.y);
         break;
       case 'size':
-        n.width = number(t.width, 60, 540);
-        n.height = number(t.height, 42, 320);
+        for (const key of ['width', 'height'])
+          setDimension(n, key, number(t[key], ...dimensionRange(n, key)));
+        n.sized = true;
         keep(n, doc);
-        log.push('Resize ' + name(n) + ' · ' + n.width + ' × ' + n.height);
+        log.push('Resize ' + name(n) + ' · ' + Math.round(t.width) + ' × ' + Math.round(t.height));
         break;
       case 'frame': {
         check(t.kind, Object.keys(frameNames));

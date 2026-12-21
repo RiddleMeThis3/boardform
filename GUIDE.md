@@ -101,7 +101,10 @@ Switch between **Neutral tones** and **Monochrome** at the bottom of the canvas.
 ### Precision editing
 
 - Click a shape for its inspector. Press Enter or double-click to edit the label. Individual overrides take priority over type defaults, which take priority over the board. Use **Reset** under **Typography & outline** to return to the type defaults.
-- Dimensions and center coordinates use the 1440 × 720 canvas. Width and height are measured before Scale is applied. Text shrinks to fit, so enlarge a shape for long labels. **Auto layout** recalculates positions, scale and routing.
+- Drag a **square corner** to scale the shape, text and outline together. The opposite corner stays put. Hold **Option** to scale from the center or **Shift** to stretch a single shape without scaling its type. **Escape** cancels the drag. The round dots are for connections.
+- Set **Width** and **Height** directly in the 1440 × 720 canvas. These are the visible dimensions, including scale. A width of 260 stays 260 even on a half-scale shape. The agent uses the same units. Use **Scale %** to resize proportionally and **Reset size** to return to type defaults. Long labels shrink to fit inside the available space.
+- Edits in the inspector update the diagram immediately. Press Return, Tab or click another item to finish a number. One Undo reverses a completed edit or drag. **Auto layout** keeps manual sizes, so oversized shapes may need more room or a size reset.
+- For multiple shapes, Shift-click to add to your selection and drag a corner. Width, height and spacing scale together. The selection percentage starts at 100% for each new selection. Press **1** to zoom to the selection, **0** to fit the board, or pinch on a trackpad. Zoom only changes the view.
 - Use **Copy style** and **Paste style** to transfer overrides. Variations transfer between shapes of the same type. Labels, notes and connections stay in place.
 - Shift-click to build a selection. **Select all** beside the shape type selects all matching items. ⌘A selects the whole board. Move with the arrow keys or hold Shift to move ten units. Align selections, space three or more items, and duplicate with ⌘D to keep internal connections.
 - Click a line to choose its endpoints, routing, arrowheads, pattern, width or elbow radius. **Reverse** changes its direction. Add bullet points under **Hover notes**. Press Return to add another point.
@@ -116,7 +119,7 @@ Try **Boardform → Templates → Release handoff** in the library. This makes a
 | Swimlanes | Choose **Create swimlanes** to turn up to six names into horizontal lanes. Existing shapes whose centers fall in a lane become members. |
 | Groups | Shift-click several shapes and press **⌘G**. Use **Subprocess** in the inspector to create a collapsible process from the selection. |
 | Nesting | Select a header. Use **Nest in group** or change **Inside** to choose its parent. The parent determines what moves and collapses together. Dragging a shape into another container also changes membership. |
-| Moving and sizing | Drag a header to move everything inside. Drag the lower-right handle on a selected frame to resize it. **Fit contents** wraps its direct children. **Ungroup** releases them intact. |
+| Moving and sizing | Drag a header to move everything inside. Drag a group corner to scale its contents, including nested groups. Enter width or height to change just the frame. Other containers have a lower-right handle for the frame. **Fit contents** wraps its direct children. **Ungroup** releases them intact. |
 | Drill down | Click the minus or plus on a container to collapse or expand it. External arrows follow the collapsed block. Choose **Layers → Board outline** to find a hidden item, reveal it, or expand all. |
 | Precision | The ruler beside Zoom controls magnetic snapping, guides, spacing and units. **R** toggles rulers. Hold **Option** to drag freely. One whiteboard inch corresponds to 15 units on this canvas. |
 | Connectors | Drag from a connection point or press **C** and click two shapes. Select the line to set the sides and endpoint positions from 15% to 85%. Automatic and vertical paths also accept a split position. |
@@ -160,6 +163,8 @@ open ./Boardform.app
 The build script also accepts a destination ending in .app. It signs the application locally. It is intended for personal use and has no Developer ID notarization. Run ./tests/check.sh for an isolated native smoke test using a synthetic whiteboard. The test uses a private pasteboard and a loopback-only network connection to exercise both image paths. The suite uses a real second process for MCP, plus Python 3 fixtures for both provider CLIs. The test does not call a live model, send a printer job or open existing boards.
 
 - main.swift handles the window, file bridge, OCR, system printing, and vector PDF generation.
+- BoardStorage.swift serializes library reads and atomic saves off the main thread.
+- ui/transform.js measures selections and handles proportional scaling and stretching.
 - Capture.swift implements Continuity Camera and the iPhone menu.
 - Transfer.swift and ui/phone.html handle the one-time Wi-Fi receiver and mobile sender.
 - AgentRunner.swift runs the selected client for direct prompts, image attachments, timeouts and cancellation.

@@ -97,9 +97,11 @@ final class BoardApp: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWit
   var web: BoardView!
   var dataDir: URL!
   var allowClose = false
+  var checkingClose = false
   var transfer: PhotoTransfer?
   let reader = AgentRunner()
   let boardBridge = BoardBridge()
+  let storage = BoardStorage()
   func applicationDidFinishLaunching(_ note: Notification) {
     do {
       #if QA
@@ -230,16 +232,37 @@ final class BoardApp: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWit
     if let a = actions[item.title] { web.evaluateJavaScript("nativeMenu('\(a)')") }
   }
   @objc func quit() { window.performClose(nil) }
+  private func confirmSaved(_ complete: @escaping (Bool) -> Void) {
+    checkingClose = true
+    web.callAsyncJavaScript(
+      "return !window.appReady || await flushEdits()", arguments: [:], in: nil, in: .page
+    ) { result in
+      self.checkingClose = false
+      switch result {
+      case .success(let ok):
+        self.allowClose = (ok as? Bool) == true
+      case .failure(let error):
+        NSAlert(error: error).runModal()
+      }
+      complete(self.allowClose)
+    }
+  }
   func windowShouldClose(_ sender: NSWindow) -> Bool {
     if allowClose { return true }
-    web.callAsyncJavaScript(
-      "return !window.appReady || !edited || await persist()", arguments: [:], in: nil, in: .page
-    ) { result in
-      if case .success(let ok) = result, (ok as? Bool) == false { return }
-      self.allowClose = true
-      self.window.close()
+    if !checkingClose {
+      confirmSaved { ok in if ok { sender.close() } }
     }
     return false
+  }
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    #if QA
+      return .terminateNow
+    #else
+      guard !allowClose, web != nil else { return .terminateNow }
+      guard !checkingClose else { return .terminateCancel }
+      confirmSaved { ok in sender.reply(toApplicationShouldTerminate: ok) }
+      return .terminateLater
+    #endif
   }
   func windowWillClose(_ notification: Notification) {
     boardBridge.close()
@@ -400,57 +423,35 @@ final class BoardApp: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWit
           let file = dataDir.appendingPathComponent(
             key == "workspace" ? "workspace.json" : "versions-" + id + ".json")
           if op == "sideRead" {
-            let value =
-              FileManager.default.fileExists(atPath: file.path)
-              ? try String(contentsOf: file, encoding: .utf8) : ""
-            replyHandler(value, nil)
+            replyHandler(try await storage.read(file, fallback: ""), nil)
           } else {
             guard let body = d["json"] as? String else { throw BoardError.problem("Empty record") }
-            try body.write(to: file, atomically: true, encoding: .utf8)
+            try await storage.write(body, to: file)
             replyHandler(true, nil)
           }
         case "profiles":
           let url = dataDir.appendingPathComponent("styles.json")
-          let contents =
-            FileManager.default.fileExists(atPath: url.path)
-            ? try String(contentsOf: url, encoding: .utf8) : "{}"
-          replyHandler(contents, nil)
+          replyHandler(try await storage.read(url, fallback: "{}"), nil)
         case "saveProfiles":
           guard let json = d["json"] as? String else { throw BoardError.problem("Missing styles") }
-          try json.write(
-            to: dataDir.appendingPathComponent("styles.json"), atomically: true, encoding: .utf8)
+          try await storage.write(json, to: dataDir.appendingPathComponent("styles.json"))
           replyHandler(true, nil)
         case "list":
-          var rows = [[String: Any]]()
-          for f in try FileManager.default.contentsOfDirectory(
-            at: dataDir, includingPropertiesForKeys: nil)
-          where f.pathExtension == "json"
-            && UUID(uuidString: f.deletingPathExtension().lastPathComponent) != nil
-          {
-            if let data = try? Data(contentsOf: f),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let key = obj["id"] as? String, key == f.deletingPathExtension().lastPathComponent
-            {
-              rows.append([
-                "id": key, "title": obj["title"] as? String ?? "Untitled",
-                "modified": obj["modified"] as? Double ?? 0,
-              ])
-            }
+          let entries = try await storage.entries(in: dataDir)
+          let rows: [[String: Any]] = entries.map {
+            ["id": $0.id, "title": $0.title ?? "Untitled", "modified": $0.modified ?? 0]
           }
-          rows.sort { ($0["modified"] as! Double) > ($1["modified"] as! Double) }
           replyHandler(rows, nil)
-        case "load": replyHandler(try String(contentsOf: boardFile(id), encoding: .utf8), nil)
+        case "load":
+          replyHandler(try await storage.read(boardFile(id)), nil)
         case "save":
           guard let json = d["json"] as? String else { throw BoardError.problem("Missing data") }
-          try json.write(to: boardFile(id), atomically: true, encoding: .utf8)
+          try await storage.write(json, to: boardFile(id))
           replyHandler(true, nil)
         case "delete":
           let file = try boardFile(id)
           let versions = dataDir.appendingPathComponent("versions-" + id + ".json")
-          if FileManager.default.fileExists(atPath: versions.path) {
-            try FileManager.default.removeItem(at: versions)
-          }
-          try FileManager.default.removeItem(at: file)
+          try await storage.remove(file, versions: versions)
           replyHandler(true, nil)
         case "photo":
           let panel = NSOpenPanel()

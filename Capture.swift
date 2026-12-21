@@ -8,6 +8,15 @@ import WebKit
 // pasteboard to readSelection; receiving a capture never polls the clipboard.
 @MainActor
 final class BoardView: WKWebView, @MainActor NSServicesMenuRequestor {
+  override func magnify(with event: NSEvent) {
+    let point = convert(event.locationInWindow, from: nil)
+    let y = isFlipped ? point.y : bounds.height - point.y
+    callAsyncJavaScript(
+      "pinchZoom(delta, x, y)",
+      arguments: ["delta": event.magnification, "x": point.x, "y": y],
+      in: nil, in: .page, completionHandler: nil)
+  }
+
   static let cameraTypes = Set(
     NSImage.imageTypes + [
       UTType.image.identifier, UTType.jpeg.identifier, UTType.heic.identifier,

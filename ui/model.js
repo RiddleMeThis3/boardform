@@ -184,9 +184,20 @@ function bounds(n, doc) {
   let [w, h] = baseSize(n, doc);
   return { w: w * n.scale, h: h * n.scale };
 }
+// Stored dimensions are unscaled so inherited styles keep working. The inspector,
+// canvas and agent protocol all use the resulting, visible dimensions.
+const minScale = 0.05, maxScale = 4;
+const insetFor = (n) => n.kind ? 6 : n.shape === 'note' ? 18 : 10;
+function dimensionRange(n, key) {
+  return [key === 'width' ? 12 : 8, (key === 'width' ? W : H) - 2 * insetFor(n)];
+}
+function setDimension(n, key, length) {
+  n[key] = clamp(length, ...dimensionRange(n, key)) / n.scale;
+}
 function keep(n, doc) {
-  let { w, h } = bounds(n, doc),
-    p = n.shape === 'note' ? 18 : 10;
+  const p = insetFor(n), [width, height] = baseSize(n, doc);
+  n.scale = Math.min(clamp(n.scale || 1, minScale, maxScale), (W - p * 2) / width, (H - p * 2) / height);
+  let { w, h } = bounds(n, doc);
   n.x = clamp(n.x, w / 2 + p, W - w / 2 - p);
   n.y = clamp(n.y, h / 2 + p, H - h / 2 - p);
   return n;
@@ -216,11 +227,12 @@ function validate(obj) {
     if (shapeKeys.includes(t.shape)) n.shape = t.shape;
     n.variant = variantIds.includes(t.variant) ? t.variant : 'paper';
     if (obj.version >= 3) n.shape = roles[n.role].shape;
-    readOverrides(t, n);
+    readOverrides(t, n, instanceRanges);
     if (symbols.includes(t.icon)) n.icon = t.icon;
     n.showIcon = t.showIcon === true;
     if (Array.isArray(t.notes)) n.notes = t.notes.map((v) => String(v).slice(0, 2000)).slice(0, 120);
-    n.scale = clamp(+t.scale || 1, 0.14, 1.8);
+    n.scale = clamp(+t.scale || 1, minScale, maxScale);
+    if (t.sized === true) n.sized = true;
     n.tilt = clamp(+t.tilt || 0, -8, 8);
     n.doodle = !!t.doodle;
     b.nodes.push(keep(n, b));
@@ -235,7 +247,7 @@ function validate(obj) {
         ['auto', 'vertical', 'back', 'straight', 'bottom'].includes(e.route) ? e.route : 'auto',
         !!e.dash,
       );
-      if (isFiniteNumber(e.weight)) item.weight = clamp(e.weight, 0.8, 5);
+      if (isFiniteNumber(e.weight)) item.weight = clamp(e.weight, 0.2, 24);
       if (['solid', 'dash', 'dot'].includes(e.pattern)) item.pattern = e.pattern;
       if (['arrow', 'both', 'none'].includes(e.ends)) item.ends = e.ends;
       if (isFiniteNumber(e.bend)) item.bend = clamp(e.bend, 0, 32);
@@ -302,10 +314,31 @@ function tidy(b) {
     cw / Math.max(270, ...nodes.map((n) => baseSize(n, b)[0] + 61)),
     ch / Math.max(184, ...nodes.map((n) => baseSize(n, b)[1] + 48)),
   );
-  grid.flat().forEach(({ n, col, row, total }) => {
-    n.scale = scale;
-    n.x = 40 + (col + 0.5) * cw;
-    n.y = top + ((row + 0.5) * (bot - top)) / total;
+  const placements = grid.flat();
+  // Manual dimensions are durable. Allocate each column its actual footprint
+  // first and distribute spare room around it, including asymmetric branches.
+  const manual = nodes.some((n) => n.sized);
+  for (const n of nodes) if (!n.sized) n.scale = scale;
+  const tracks = Array.from({ length: Math.min(cols, count) }, () => ({ w: 0, rows: [] }));
+  for (const { n, col, row, total } of placements) {
+    const t = tracks[col], { w, h } = bounds(n, b);
+    t.w = Math.max(t.w, w);
+    t.rows[row] = h;
+    t.rows.length = total;
+  }
+  const centers = (sizes, start, length) => {
+    const gap = (length - sizes.reduce((sum, size) => sum + size, 0)) / sizes.length;
+    return sizes.map((size) => {
+      const center = start + (size + gap) / 2;
+      start += size + gap;
+      return center;
+    });
+  };
+  const xs = centers(tracks.map((t) => t.w), 40, 1360);
+  const ys = tracks.map((t) => centers(Array.from(t.rows, (h) => h || 0), top, bot - top));
+  placements.forEach(({ n, col, row, total }) => {
+    n.x = manual ? xs[col] : 40 + (col + 0.5) * cw;
+    n.y = manual ? ys[col][row] : top + ((row + 0.5) * (bot - top)) / total;
     keep(n, b);
   });
   for (const e of b.edges)

@@ -107,23 +107,31 @@ function status(name) {
 let saveTail = Promise.resolve();
 function persist(active = b) {
   clearTimeout(storeTimer);
-  const task = saveTail.then(() => writeBoard(active));
+  if (!active) return Promise.resolve(true);
+  const token = revision;
+  const snapshot = { ...bareBoard(active), photo: active.photo };
+  const task = saveTail.then(() => writeBoard(snapshot, active, token));
   saveTail = task.catch(() => {});
   return task;
 }
-async function writeBoard(active) {
-  clearTimeout(storeTimer);
-  if (!active) return;
+async function flushEdits() {
+  finishField();
+  if (drag) endDrag(null);
+  while (edited) if (!(await persist())) return false;
+  return true;
+}
+async function writeBoard(active, owner, token) {
   try {
     await autoVersion(active);
     const entry = { id: active.id, title: active.title, modified: active.modified };
-    library = [entry, ...library.filter((t) => t.id !== active.id)].sort((a, b) => b.modified - a.modified);
+    const next = [entry, ...library.filter((t) => t.id !== active.id)].sort((a, b) => b.modified - a.modified);
     if (native) await bridge('save', { json: JSON.stringify(active), id: active.id });
     else {
       localStorage.setItem('bf-' + active.id, JSON.stringify(active));
-      localStorage.setItem('bf-list', JSON.stringify(library));
+      localStorage.setItem('bf-list', JSON.stringify(next));
     }
-    if (b === active && entry.modified === b.modified) {
+    library = next;
+    if (b === owner && token === revision) {
       lastBoardState = bareBoard(active);
       edited = false;
       status('Saved');
@@ -135,8 +143,9 @@ async function writeBoard(active) {
     return false;
   }
 }
-function record() {
-  past.push(JSON.stringify({ ...b, photo: undefined }));
+const historyState = () => JSON.stringify({ ...b, photo: undefined });
+function record(before = historyState()) {
+  past.push(before);
   if (past.length > 80) past.shift();
   future = [];
   historyButtons();
@@ -150,11 +159,14 @@ function changed() {
   storeTimer = setTimeout(() => persist(), 240);
 }
 function stepHistory(rev) {
+  finishField();
   const stack = rev ? future : past;
   if (!stack.length) return;
-  (rev ? past : future).push(JSON.stringify({ ...b, photo: undefined }));
+  (rev ? past : future).push(historyState());
   b = { ...JSON.parse(stack.pop()), photo: b.photo };
-  clearSelection();
+  const visible = scene(b);
+  const ids = new Set([...visible.nodes, ...visible.edges, ...visible.frames].map((t) => t.id));
+  selectGroup((multi.size ? [...multi] : [selected]).filter((id) => ids.has(id)));
   renderTitle();
   changed();
   historyButtons();
@@ -163,7 +175,7 @@ async function readBoard(id) {
   return JSON.parse(native ? await bridge('load', { id }) : localStorage.getItem('bf-' + id));
 }
 async function useBoard(obj, save = true, linked = false) {
-  if (b && edited && !(await persist())) return;
+  if (b && !(await flushEdits())) return;
   changeAgentBoard();
   if (!linked) returnPath = [];
   multi.clear();
@@ -183,7 +195,9 @@ async function useBoard(obj, save = true, linked = false) {
   fit();
   draw();
   historyButtons();
-  if (save) await persist();
+  if (save) {
+    if (!(await persist())) edited = true;
+  }
   else status('Saved');
 }
 async function boot() {
@@ -253,6 +267,7 @@ function cursors() {
         ? 'place'
         : '';
   $$('[data-tool]').forEach((t) => t.classList.toggle('active', tool === t.dataset.tool));
+  showTransform();
 }
 function setTool(t) {
   multi.clear();
@@ -286,6 +301,7 @@ function resize() {
   view.style.backgroundSize = 21 * zoom + 'px ' + 21 * zoom + 'px';
   view.style.backgroundImage = showGrid && !focus ? '' : 'none';
   rulers();
+  showTransform();
   if ($('#zoomLabel')) $('#zoomLabel').textContent = Math.round(zoom * 100) + '%';
 }
 function zoomBy(by, pt) {
@@ -294,6 +310,22 @@ function zoomBy(by, pt) {
   pt = pt || [0, 0];
   pan = pan.map((p, i) => p * r + pt[i] * (1 - r));
   zoom = n;
+  resize();
+  hidePeek();
+}
+function pinchZoom(amount, x, y) {
+  const r = view.getBoundingClientRect();
+  if (modal || drag || x < r.left || x > r.right || y < r.top || y > r.bottom) return;
+  const center = document.body.classList.contains('focus') ? 0 : 5;
+  zoomBy(1 + amount, [x - r.left - r.width / 2, y - r.top - r.height / 2 - center]);
+}
+function zoomSelection() {
+  const box = measureSelection();
+  if (!box) return toast('Select a shape or group first');
+  const base = unit / zoom;
+  zoom = clamp(Math.min((view.clientWidth - 110) / box.w,
+    (view.clientHeight - 180) / box.h) / base, 0.25, 4);
+  pan = [(W / 2 - box.x - box.w / 2) * base * zoom, (H / 2 - box.y - box.h / 2) * base * zoom];
   resize();
   hidePeek();
 }
@@ -311,6 +343,7 @@ function draw() {
     source || (multi.size > 1 ? multi : selected),
     tool === 'select' && !document.body.classList.contains('focus'),
   );
+  showTransform();
   $('#empty')?.remove();
   if (!b.nodes.length && !b.frames.length && tool === 'select')
     view.insertAdjacentHTML(
@@ -392,8 +425,13 @@ function autosize(t) {
   t.style.height = t.scrollHeight + 3 + 'px';
 }
 function change(fn, rebuild = true) {
-  record();
+  const before = historyState();
   fn();
+  if (before === historyState()) {
+    if (rebuild) renderPanel();
+    return;
+  }
+  record(before);
   changed();
   draw();
   if (rebuild) renderPanel();
@@ -445,7 +483,9 @@ function help() {
    ['Details', 'Click a note badge'],
    ['Select multiple / all', '⇧ click / ⌘A'],
    ['Move selection', 'Arrows · ⇧ for 10'],
-   ['Zoom / fit', '+ or − / 0'],
+   ['Scale selection', 'Drag a square corner'],
+   ['Stretch shape / resize from center', '⇧ drag / ⌥ drag'],
+   ['Zoom / fit board / fit selection', '+ or − / 0 / 1'],
    ['Duplicate / delete', '⌘D / Delete'],
    ['Undo / redo', '⌘Z / ⇧⌘Z'],
    ['Focus / exit', 'F / Esc'],
@@ -463,6 +503,8 @@ function focusMode(enable) {
   fit();
 }
 async function action(id, el) {
+  if (drag) return;
+  finishField();
   let [a, v] = id.split(':'),
     n = getNode(selected),
     e = getEdge(selected);
@@ -546,6 +588,7 @@ async function action(id, el) {
         el,
         a,
         menu('fit', 'Fit board', 'Scan', '0') +
+          (measureSelection() ? menu('fitSelection', 'Fit selection', 'Maximize', '1') : '') +
           '<hr>' +
           [50, 75, 100, 150, 200, 300]
             .map((z) => menu('z:' + z, z + '%', zoom * 100 === z ? 'Check' : ''))
@@ -698,12 +741,15 @@ async function action(id, el) {
       return change(() => n.notes.splice(+v, 1));
     case 'bullet':
       change(() => n.notes.push(''));
+      panel.querySelector('[data-notes]').open = true;
       return $$('.bullet textarea').at(-1).focus();
     case 'minus':
     case 'plus':
       return zoomBy(a === 'plus' ? 1.2 : 1 / 1.2);
     case 'fit':
       return fit();
+    case 'fitSelection':
+      return zoomSelection();
     case 'z':
       return zoomBy(+v / 100 / zoom);
     case 'tidy':
@@ -748,6 +794,8 @@ document.addEventListener('click', (e) => {
 document.addEventListener(
   'pointerdown',
   (e) => {
+    if (e.target !== document.activeElement && panel.contains(document.activeElement) &&
+        !e.target.closest('label')?.contains(document.activeElement)) document.activeElement.blur();
     if (!fly.hidden && !fly.contains(e.target) && e.target.closest('[data-act]')?.dataset.act !== popup)
       closeFly();
     tip.hidden = true;
@@ -783,8 +831,19 @@ document.addEventListener('pointerout', (e) => {
     clearTimeout(tipTimer);
   }
 });
+// Selecting a shape rebuilds the SVG and can move it when the inspector opens.
+// Track the first click independently of that transient DOM target.
+let labelClick;
 view.addEventListener('pointerdown', (e) => {
   if (e.button === 2 || e.target.closest('#empty') || drag) return;
+  const previous = labelClick;
+  labelClick = null;
+  if (previous && previous.id === selected && tool === 'select' && e.button === 0 &&
+      !held && !e.shiftKey && !e.altKey && e.timeStamp - previous.time < 430 &&
+      Math.hypot(e.clientX - previous.x, e.clientY - previous.y) <= 5) {
+    e.preventDefault();
+    return choose(previous.id, true);
+  }
   let t = e.target.closest('[data-node]'),
     line = e.target.closest('[data-edge]'),
     port = e.target.closest('[data-port]'),
@@ -795,6 +854,8 @@ view.addEventListener('pointerdown', (e) => {
   else if (document.body.classList.contains('focus')) {
     if (n) hover(n, t);
     return;
+  } else if (tool === 'select' && e.target.dataset.resize) {
+    drag = { kind: 'scale', box: measureSelection(), corner: e.target.dataset.resize, unit };
   } else if (tool === 'frame') drag = { kind: 'newFrame', ax: x, ay: y };
   else if (tool === 'select' && e.target.closest('[data-details]')) {
     e.preventDefault();
@@ -835,16 +896,20 @@ view.addEventListener('pointerdown', (e) => {
   else drag = { kind: 'pan', pan: [...pan], blank: true };
   e.preventDefault();
   Object.assign(drag, { x: e.clientX, y: e.clientY, pointer: e.pointerId });
-  view.setPointerCapture(e.pointerId);
+  if (e.isTrusted) view.setPointerCapture(e.pointerId);
 });
 view.addEventListener('pointermove', (e) => {
   if (!drag || e.pointerId !== drag.pointer) return;
   let dx = e.clientX - drag.x,
     dy = e.clientY - drag.y;
   if (Math.hypot(dx, dy) < 4 && !drag.moved) return;
-  if (!drag.moved && ['move', 'moveFrame', 'resizeFrame'].includes(drag.kind)) record();
+  if (!drag.moved && ['move', 'moveFrame', 'resizeFrame', 'scale'].includes(drag.kind)) {
+    drag.before = historyState();
+    clearTimeout(storeTimer);
+  }
   drag.moved = true;
   hidePeek();
+  if (drag.kind === 'scale') dragScale(drag, dx, dy, e);
   if (drag.kind === 'pan') {
     view.classList.add('panning');
     pan = [drag.pan[0] + dx, drag.pan[1] + dy];
@@ -862,21 +927,34 @@ view.addEventListener('pointermove', (e) => {
   }
 });
 function endDrag(e) {
-  if (!drag) return;
+  if (!drag || (e && e.pointerId !== drag.pointer)) return;
   const d = drag;
   drag = null;
   cursors();
   $('#temp')?.remove();
+  $('#aidLines')?.remove();
+  if (d.before && d.before !== historyState()) record(d.before);
+  if (d.kind === 'scale') {
+    if (d.moved) {
+      changed();
+      if (byFrame(selected)) renderPanel();
+      else syncGeometry();
+      draw();
+    }
+    return;
+  }
   if (d.kind.endsWith('Frame')) return finishFrame(d);
   if (d.kind === 'move') {
     if (d.moved) {
-      $('#aidLines')?.remove();
       for (let { n } of d.items) n.parent = targetFrame(n.x, n.y);
       changed();
       if (!d.group && d.n.id !== selected) choose(d.n.id);
       else renderPanel();
-    } else choose(d.n.id);
-  } else if (d.kind === 'link') {
+    } else {
+      choose(d.n.id);
+      if (e) labelClick = { id: d.n.id, time: e.timeStamp, x: e.clientX, y: e.clientY };
+    }
+  } else if (d.kind === 'link' && e) {
     let hit = document.elementFromPoint(e.clientX, e.clientY),
       t = hit?.closest('[data-node]');
     if (t && t.dataset.node !== d.n.id)
@@ -889,16 +967,29 @@ function endDrag(e) {
     }
   } else if (d.blank && !d.moved) clearSelection();
 }
-view.addEventListener('dblclick', (e) => {
-  let n = e.target.closest('[data-node]');
-  if (n && tool === 'select' && !document.body.classList.contains('focus')) choose(n.dataset.node, true);
-});
+function cancelDrag(e) {
+  if (!drag || (e?.pointerId != null && e.pointerId !== drag.pointer)) return;
+  const d = drag;
+  drag = null;
+  if (view.hasPointerCapture(d.pointer)) view.releasePointerCapture(d.pointer);
+  if (d.before) {
+    b = { ...JSON.parse(d.before), photo: b.photo };
+    if (edited) persist();
+    renderPanel();
+  }
+  if (d.pan) pan = d.pan;
+  cursors();
+  resize();
+  draw();
+}
 view.addEventListener('pointerup', endDrag);
-view.addEventListener('pointercancel', endDrag);
+view.addEventListener('pointercancel', cancelDrag);
+view.addEventListener('lostpointercapture', cancelDrag);
 view.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault();
+    if (drag) return;
     if (e.ctrlKey || e.metaKey || (Math.abs(e.deltaY) > 50 && e.deltaX === 0))
       zoomBy(Math.exp(-clamp(e.deltaY, -70, 70) * (e.ctrlKey ? 0.012 : 0.004)), [
         e.clientX - view.clientWidth / 2,
@@ -919,6 +1010,8 @@ document.addEventListener('keydown', (e) => {
     edit = e.target.matches('textarea,select,input');
   if (k === 'escape') {
     e.preventDefault();
+    if (drag) return cancelDrag();
+    if (!modal && !popup && panel.contains(e.target) && edit) return e.target.blur();
     if ($('#largePhoto')) return $('#largePhoto').remove();
     if ($('#phoneSetup')) return $('#phoneSetup').remove();
     if (popup) closeFly();
@@ -927,6 +1020,7 @@ document.addEventListener('keydown', (e) => {
     else setTool('select');
     return;
   }
+  if (drag) return;
   if (modal) {
     if (k === 'enter' && ['rename', 'new'].includes(modal)) run('acceptName');
     return;
@@ -937,8 +1031,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (cmd && k === 's') {
     e.preventDefault();
-    persist();
-    toast('Saving on this Mac');
+    flushEdits().then((saved) => { if (saved) toast('Saved on this Mac'); });
     return;
   }
   if (cmd && k === 'p') {
@@ -948,7 +1041,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (document.body.classList.contains('focus') && !['f', '+', '-', '0', '='].includes(k)) return;
   if (edit) {
-    if (k === 'enter' && e.target.id === 'label') {
+    if (k === 'enter' && panel.contains(e.target) && e.target.matches('input')) {
       e.preventDefault();
       e.target.blur();
     }
@@ -968,7 +1061,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     return;
   }
-  if (k === 'enter' && (e.target.dataset.node || (selected && e.target === document.body)))
+  if (k === 'enter' && (e.target.dataset.node || (selected && !e.target.closest('button,summary'))))
     return choose(e.target.dataset.node || selected, true);
   if (selected && (byFrame(selected) || getNode(selected)) && k.startsWith('arrow')) {
     e.preventDefault();
@@ -996,6 +1089,7 @@ document.addEventListener('keydown', (e) => {
         s: 'shape',
         '?': 'help',
         0: 'fit',
+        1: 'fitSelection',
         '=': 'plus',
         '+': 'plus',
         '-': 'minus',
@@ -1015,7 +1109,8 @@ window.addEventListener('blur', () => {
   held = false;
   cursors();
   hidePeek();
-  if (edited) persist();
+  if (drag) cancelDrag();
+  if (edited) flushEdits();
 });
 window.addEventListener('resize', () => {
   resize();

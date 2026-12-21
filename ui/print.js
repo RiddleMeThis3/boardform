@@ -223,11 +223,12 @@ async function printAction(actId) {
   }
 }
 function nativeMenu(a) {
-  if (a === 'all' && document.activeElement.matches('input,textarea')) return document.activeElement.select();
-  if (['undo', 'redo'].includes(a) && document.activeElement.matches('input,textarea'))
+  const active = document.activeElement;
+  if (a === 'all' && active.matches('input:not([type=range]),textarea')) return active.select();
+  if (['undo', 'redo'].includes(a) && active.matches('input:not([type=number]):not([type=range]),textarea'))
     return document.execCommand(a);
   if (modal) return;
-  if (a === 'save') return persist();
+  if (a === 'save') return flushEdits();
   run(a);
 }
 if (native) document.body.classList.add('mac');

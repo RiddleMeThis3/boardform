@@ -165,6 +165,8 @@ import ImageIO
     Use existing IDs literally and short unique temporary IDs for additions. Arrow endpoints,
     dependency lists and parents refer to these IDs. Shapes and arrows can have duplicate labels.
     For a new diagram add its shapes, then arrows, then arrange unless placing objects explicitly.
+    Coordinates are centers. Width and height are final canvas dimensions including scale.
+    Use size with whole canvas units. Do not multiply the requested dimensions by scale.
     Use step for process rectangles and decision for diamonds. Shape first, neutral tone second.
     Notes replace the full bullet list. Do not lose existing bullets unless asked. Only remove
     when requested. Do not claim an edit was applied. Summarize in plain language.

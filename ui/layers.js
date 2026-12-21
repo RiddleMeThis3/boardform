@@ -183,7 +183,7 @@ function frameSVG(doc, f, edit, sel, map) {
     start +
     `<rect width="${w}" height="${h}" fill="${fill}" fill-opacity=".72" pointer-events="none"/>
  ${header}<rect width="${w}" height="${h}" fill="none" ${style} ${f.kind === 'group' ? 'stroke-dasharray="6 5"' : ''}/>${title}${toggle}
- ${active && edit ? `<rect data-stretch="${f.id}" x="${w - 7}" y="${h - 7}" width="14" height="14" fill="white" stroke="${line}" stroke-width="2"/>` : ''}</g>`
+ ${active && edit && f.kind !== 'group' ? `<rect data-stretch="${f.id}" x="${w - 7}" y="${h - 7}" width="14" height="14" fill="white" stroke="${line}" stroke-width="2"/>` : ''}</g>`
   );
 }
 function frameMenu(el) {
@@ -223,7 +223,7 @@ function framePanel(f) {
  <div class="row frameActions">${act('fold:' + f.id, f.collapsed ? 'Expand' : 'Collapse', f.collapsed ? 'Expand' : 'Shrink', 'line') + act('fitFrame', 'Fit contents', 'Scan', 'line', list.length ? '' : 'disabled')}</div>
  ${block('Position & size', '<div class="fields two">' + numberField('x', 'Left', f.x, 6, W) + numberField('y', 'Top', f.y, 6, H) + numberField('w', 'Width', f.w, 138, W - 12) + numberField('h', 'Height', f.h, 72, H - 12) + '</div>', true)}
  ${block('Contents · ' + list.length, list.map((t) => jumpButton(t)).join('') || '<p class="sub">Drop shapes inside, or choose this container in a shape’s inspector.</p>', true)}
- <div class="pair">${act('wrap:group', 'Nest in group', 'Layers', 'link') + act('unpack', 'Ungroup', null, 'link')}</div><p class="sub">Drag the header to move everything inside. Ungroup keeps the contents.</p>`;
+ <div class="pair">${act('wrap:group', 'Nest in group', 'Layers', 'link') + act('unpack', 'Ungroup', null, 'link')}</div><p class="sub">Drag the header to move everything inside. ${f.kind === 'group' ? 'Drag a corner to scale the group. Width and height resize only the frame.' : 'Ungroup keeps the contents.'}</p>`;
 }
 function jumpButton(t, depth = 0) {
   return act(
@@ -381,36 +381,6 @@ function layerAction(a, v, el) {
       return frameFromSelection(v || 'group');
   }
 }
-function frameInput(t, f) {
-  if (!f || t.type === 'number') return;
-  if (!t.dataset.tracked) {
-    record();
-    t.dataset.tracked = '1';
-  }
-  if (t.id === 'label') f.label = t.value;
-  else if (['tone', 'kind', 'parent'].includes(t.dataset.config)) f[t.dataset.config] = t.value;
-  changed();
-  draw();
-  if (t.dataset.config) renderPanel();
-}
-function frameNumber(t, f) {
-  if (!t.value) {
-    renderPanel();
-    return;
-  }
-  record();
-  const k = t.dataset.value;
-  if (k === 'x' || k === 'y')
-    translateFrame(frameStart(f), k === 'x' ? +t.value - f.x : 0, k === 'y' ? +t.value - f.y : 0);
-  else {
-    f[k] = +t.value;
-    safeFrame(f);
-  }
-  changed();
-  draw();
-  renderPanel();
-}
-
 function tidyFrames() {
   // Keep container bounds and nested groups stable. Space each leaf in reading order.
   const list = b.frames.filter(
@@ -441,7 +411,7 @@ function tidyFrames() {
       );
       for (let i = 0; i < items.length; i++) {
         let n = items[i];
-        n.scale = clamp(size, 0.14, 1.05);
+        if (!n.sized) n.scale = clamp(size, 0.14, 1.05);
         n.x = f.x + left + cw * ((i % cols) + 0.5);
         n.y = f.y + top + ch * (Math.floor(i / cols) + 0.5);
         keep(n, b);

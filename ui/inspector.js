@@ -409,54 +409,62 @@ const chip = (cmd, content, picked, hint, extra = '') =>
     `aria-pressed="${picked}" data-tip="${esc(hint)}" aria-label="${esc(hint)}" ${extra}`,
   );
 function shapePicker(list) {
-  const n = list[0],
-    same = list.every((t) => t.role === n.role),
-    tons = same && list.every((t) => t.variant === n.variant);
+  const n = list[0], same = list.every((t) => t.role === n.role);
   const total = scene(b).nodes.filter((t) => t.role === n.role).length;
-  const title = (text, action) => `<div class="sectionHead pair"><b>${text}</b>${action || ''}</div>`;
-  let body = title(
-    'Shape type',
-    same && total > list.length ? act('same', 'Select all ' + total, null, 'link') : null,
-  );
-  body += `<div class="shapeMatrix">${(types.includes(n.role) ? types : roleKeys).map((k) => chip('type:' + k, glyph(k, 25) + '<span class="cut">' + esc(typeName(b, k)) + '</span>', same && n.role === k, typeName(b, k) + ' · ' + (nameForShape[roles[k].shape] || roles[k].label))).join('')}</div>`;
-  body += title('Variation', act('guide', 'Edit styles', null, 'link'));
-  if (!same)
-    return body + '<p class="sub">Select matching shapes or choose a common type to edit variations.</p>';
-  return (
-    body +
-    `<div class="toneMatrix">${variantIds
-      .map((id) => {
-        let tone = paint(b, { role: n.role, variant: id });
-        return chip(
-          'tone:' + id,
-          `<span class="sample" style="background:${tone.fill};border-color:${tone.stroke}">${n.role === 'text' ? '<b style="color:' + tone.text + '">T</b>' : ''}</span><span class="cut">${esc(tone.name)}</span>`,
-          tons && n.variant === id,
-          tone.name + (id === variantDefault(b, n.role) ? ' · Default' : ''),
-        );
-      })
-      .join('')}</div>`
-  );
+  const match = same && total > list.length ? act('same', 'Select all ' + total, null, 'link') : '';
+  const role = same ? n.role : '';
+  const choices = roleKeys.map((k) =>
+    opt(k, typeName(b, k) + (nameForShape[roles[k].shape] ? ' · ' + nameForShape[roles[k].shape] : ''), role)
+  ).join('');
+  let body = `<div class="pair sectionHead"><label for="shapeType">Shape type</label>${match}</div>
+    <div class="typeSelect">${same ? glyph(n.role, 24) : ic('Shapes', 19)}
+    <select id="shapeType" aria-label="Shape type">${same ? '' : '<option disabled selected>Mixed types</option>'}${choices}</select></div>`;
+  if (!same) return body;
+  const tone = list.every((t) => t.variant === n.variant) ? n.variant : '';
+  const colors = variantIds.map((key) => {
+    const color = paint(b, { role, variant: key });
+    return chip('tone:' + key,
+      `<span style="background:${color.fill};border-color:${color.stroke};color:${color.text}">${key === tone ? ic('Check', 14) : ''}</span>`,
+      tone === key, color.name + (key === variantDefault(b, role) ? ' · Default' : ''));
+  }).join('');
+  return body + `<div class="pair sectionHead"><span class="cut">Variation · ${tone ? esc(colorEntry(b, role, tone).name) : 'Mixed'}</span>
+    ${act('guide', 'Edit styles', null, 'link')}</div><div class="swatches">${colors}</div>`;
+}
+
+let groupBase = null;
+function transformControls() {
+  const box = measureSelection(), n = box.items[0].n;
+  const signature = [...multi].sort().join(',');
+  if (groupBase?.signature !== signature) groupBase = { signature, w: box.w };
+  const range = scaleRange(box), scale = box.single ? n.scale * 100 : box.w / groupBase.w * 100;
+  const dimField = (key, label, value) => numberField(key, label, value,
+    ...(box.single ? dimensionRange(n, key) : range.map((v) => value * v)));
+  return `<div class="geometry">
+    <div class="pair"><b>${box.single ? 'Size' : 'Scale selection'}</b>
+    ${box.single ? act('resetSize', 'Reset size', null, 'link') : '<span class="sub">Proportional</span>'}</div>
+    <div class="fields">
+      ${dimField('width', 'Width', box.w)}${dimField('height', 'Height', box.h)}
+      ${numberField('scale', 'Scale %', scale, ...range.map((v) => v * scale))}
+    </div>
+    <input id="size" data-base="${groupBase.w}" aria-label="Scale selection" type="range" min="${range[0] * scale}" max="${range[1] * scale}" value="${scale}" step="any">
+    <div class="sizeHint">${box.single ? 'Drag a corner to scale. Shift stretches.' : 'Drag a corner to scale shapes and spacing.'}</div>
+    </div>`;
 }
 function nodeDetail(n) {
-  let d = typeDefaults(b, n.role),
-    [w, h] = baseSize({ shape: n.shape, role: n.role }, b);
+  const d = typeDefaults(b, n.role);
   const optSize = (key, name, current, placeholder) =>
     numberField(
       key,
       name,
-      current,
-      ...nodeRanges.find((t) => t[0] === key).slice(1),
+      current == null ? null : current * n.scale,
+      ...instanceRanges.find((t) => t[0] === key).slice(1).map((v) => v * n.scale),
       key === 'border' ? 0.1 : 1,
-      placeholder,
+      roundedField(placeholder * n.scale),
     );
   return (
-    (b.frames.length ? block('Container', framePicker(n)) : '') +
-    block(
-      'Position & size',
-      `<div class="fields two">${numberField('x', 'Center X', n.x, 0, W)}${numberField('y', 'Center Y', n.y, 0, H)}
- ${optSize('width', 'Width', n.width, w)}${optSize('height', 'Height', n.height, h)}</div>
- <div class="row scale"><label for="size">Scale</label><input id="size" type="range" min="14" max="180" value="${n.scale * 100}"><span id="sizeValue">${Math.round(n.scale * 100)}%</span></div>`,
-    ) +
+    block('Position' + (b.frames.length ? ' & container' : ''),
+      `<div class="fields two">${numberField('x', 'Center X', n.x, 0, W)}${numberField('y', 'Center Y', n.y, 0, H)}</div>` +
+      (b.frames.length ? framePicker(n) : '')) +
     block(
       'Typography & outline',
       `<div class="fields two">
@@ -467,6 +475,7 @@ function nodeDetail(n) {
  ${n.role !== 'text' ? optSize('border', 'Line width', n.border, d.border ?? b.guide.outline) : ''}
  ${['rect', 'double'].includes(n.shape) ? optSize('radius', 'Corner radius', n.radius, d.radius ?? b.guide.radius) : ''}</div>
  ${types.includes(n.role) ? `<div class="pair"><b>Symbol</b>${act('symbol', (n.showIcon && n.icon ? artwork(n.icon, ink, 18) : 'None') + ic('ChevronDown', 15), null, 'line')}</div>` : ''}
+ <p class="sub">Long labels shrink to fit. Clear a field to inherit its style.</p>
  <div class="pair">${act('copyStyle', 'Copy style', null, 'link')}${copiedStyle ? act('pasteStyle', 'Paste style', null, 'link') : ''}${act('reset', 'Reset', null, 'link')}</div>`,
     ) +
     block(
@@ -503,6 +512,7 @@ function groupDetail() {
   );
 }
 function connectionDetail(e) {
+  const z = lineScale(getNode(e.from), getNode(e.to));
   return (
     field('Label', 'label', e.label, 80) +
     `<div class="fields two">` +
@@ -532,7 +542,7 @@ function connectionDetail(e) {
     ) +
     picker('ends', 'Arrowheads', { arrow: 'End', both: 'Both ends', none: 'None' }, e.ends || 'arrow') +
     picker('pattern', 'Line style', patterns, e.pattern || (e.dash ? 'dash' : 'solid')) +
-    numberField('weight', 'Width', e.weight, 0.8, 5, 0.1, b.guide.line) +
+    numberField('weight', 'Width', e.weight == null ? null : e.weight * z, 0.2 * z, 24 * z, 0.1, roundedField(b.guide.line * z)) +
     numberField('bend', 'Elbow radius', e.bend, 0, 32, 1, b.guide.bend) +
     (['auto', 'vertical'].includes(e.route)
       ? numberField('trunk', 'Split position %', e.trunk, 10, 90, 1, 50)
@@ -554,6 +564,8 @@ function connectionDetail(e) {
   );
 }
 function renderPanel() {
+  finishField();
+  if (multi.size < 2) groupBase = null;
   const n = getNode(selected),
     e = getEdge(selected),
     group = multi.size > 1;
@@ -575,6 +587,7 @@ function renderPanel() {
   let head = `<div class="pair inspectorHead"><h3>${group ? multi.size + ' shapes' : n ? 'Shape' : 'Connection'}</h3>${btn('deselect', 'X', 'Close editor')}</div>`;
   let body = n
     ? (group ? '' : field('Label', 'label', n.label, 180) + detailButton(n)) +
+      transformControls() +
       shapePicker(selection()) +
       (group ? groupDetail() : nodeDetail(n))
     : connectionDetail(e);
@@ -583,6 +596,7 @@ function renderPanel() {
     body +
     `<div class="row foot">${n ? btn('duplicate', 'Copy', 'Duplicate  ⌘D') + (group ? '' : act('link', 'Connect', 'MoveUpRight', 'line')) : act('reverse', 'Reverse', 'ArrowLeftRight', 'line')}<div class="grow"></div>${btn('remove', 'Trash2', 'Delete', 'danger')}</div>`;
   $$('#inspector details').forEach((el) => {
+    if (el.dataset.block.startsWith('Hover notes')) el.dataset.notes = '';
     if (state.has(el.dataset.block)) el.open = state.get(el.dataset.block);
     el.ontoggle = () => {
       if (el.open) $$('.bullet textarea').forEach(autosize);
@@ -601,6 +615,7 @@ const shapeProps = [
   'align',
   'outline',
   'scale',
+  'sized',
   'showIcon',
   'icon',
 ];
@@ -616,6 +631,13 @@ function inspectAction(a, v) {
       }),
     );
   switch (a) {
+    case 'resetSize':
+      return each((t) => {
+        delete t.width;
+        delete t.height;
+        delete t.sized;
+        t.scale = 1;
+      });
     case 'type':
       return each((t) => {
         if (t.role !== v) setType(b, t, v);
@@ -668,66 +690,144 @@ function inspectAction(a, v) {
       });
   }
 }
-panel.addEventListener('input', (e) => {
-  const t = e.target,
-    n = getNode(selected),
-    o = n || getEdge(selected),
-    d = t.dataset;
-  if (byFrame(selected)) return frameInput(t, byFrame(selected));
-  if (!o || t.type === 'number') return;
-  if (!d.tracked) {
-    record();
-    d.tracked = '1';
+// Apply input immediately, even if WebKit removes the field before a change
+// event. One edit session corresponds to one undo entry.
+let fieldSession;
+const roundedField = (value) => value == null ? '' : +value.toFixed(2);
+function syncGeometry(skip) {
+  const f = byFrame(selected), n = getNode(selected);
+  if (!f && !n) return;
+  const write = (key, value) => {
+    const control = panel.querySelector('[data-value="' + key + '"]');
+    if (control && skip !== control) control.value = roundedField(value);
+    return control;
+  };
+  if (f) {
+    for (const key of ['x', 'y', 'w', 'h']) write(key, f[key]);
+    return;
   }
-  if (t.id === 'size') {
-    n.scale = t.value / 100;
-    keep(n, b);
-    $('#sizeValue').textContent = t.value + '%';
+  const box = measureSelection();
+  const track = panel.querySelector('#size');
+  if (!track || !box) return;
+  const scale = box.single ? n.scale * 100 : (box.w / +track.dataset.base) * 100;
+  if (box.single) {
+    const d = typeDefaults(b, n.role);
+    const defaults = {
+      fontSize: n.role === 'note' ? 18 : n.role === 'text' ? 26 : b.guide.label,
+      border: b.guide.outline,
+      radius: b.guide.radius,
+    };
+    for (const [key, lo, hi] of instanceRanges.slice(2)) {
+      const t = write(key, n[key] == null ? null : n[key] * n.scale);
+      if (!t) continue;
+      t.min = lo * n.scale;
+      t.max = hi * n.scale;
+      t.placeholder = roundedField((d[key] ?? defaults[key]) * n.scale);
+    }
+  }
+  write('x', n.x);
+  write('y', n.y);
+  write('width', box.w);
+  write('height', box.h);
+  const percent = write('scale', scale);
+  const [lo, hi] = scaleRange(box);
+  for (const t of [track, percent]) {
+    t.min = roundedField(lo * scale);
+    t.max = roundedField(hi * scale);
+  }
+  if (track !== skip) track.value = scale;
+}
+function finishField() {
+  const session = fieldSession;
+  fieldSession = null;
+  if (!session || selected !== session.id || !session.t.isConnected) return;
+  const { t, o, key } = session;
+  if (t.type === 'number' && !t.closest('.geometry'))
+    t.value = roundedField(o[key] == null ? null : o[key] * session.factor);
+  if (t.type === 'number' || t.type === 'range') syncGeometry();
+}
+function adjustNumber(s) {
+  const { o, t, key, box } = s;
+  if (!t.value && (t.validity.badInput || o.kind || ['x', 'y', 'scale'].includes(key))) return false;
+  const value = clamp(+t.value, +t.min, +t.max);
+  if (o.kind) {
+    if (['x', 'y'].includes(key)) {
+      const { ox, oy } = s.frame[0];
+      translateFrame(s.frame, key === 'x' ? value - ox : 0, key === 'y' ? value - oy : 0);
+    } else {
+      o[key] = value;
+      o.x = s.x;
+      o.y = s.y;
+      safeFrame(o);
+    }
+  } else if (key === 'scale') {
+    const factor = box.single ? value / 100 / box.items[0].scale :
+      value / 100 * +$('#size').dataset.base / box.w;
+    scaleSelection(box, factor);
+  } else if (key === 'width' || key === 'height') {
+    if (!box.single) {
+      if (!t.value) return false;
+      scaleSelection(box, value / (key === 'width' ? box.w : box.h));
+    } else {
+      o.x = s.x;
+      o.y = s.y;
+      if (!t.value) delete o[key];
+      else setDimension(o, key, value);
+      o.sized = true;
+      keep(o, b);
+    }
+  } else {
+    if (!t.value) delete o[key];
+    else o[key] = value / s.factor;
+    if (o.role) keep(o, b);
+  }
+  return true;
+}
+function editField(e) {
+  const t = e.target, d = t.dataset;
+  if (!panel.contains(t) || !t.matches('input,select,textarea')) return;
+  if (t.id === 'shapeType') return inspectAction('type', t.value);
+  const o = getNode(selected) || getEdge(selected) || byFrame(selected);
+  if (!o) return;
+  const key = t.id === 'size' ? 'scale' : d.value;
+  if (fieldSession?.t !== t) {
+    finishField();
+    fieldSession = {
+      t, o, key, id: selected, x: o.x, y: o.y,
+      factor: o.role && ['fontSize', 'border', 'radius'].includes(key) ? o.scale :
+        key === 'weight' ? lineScale(getNode(o.from), getNode(o.to)) : 1,
+      box: t.closest('.geometry') ? measureSelection() : null,
+      frame: o.kind && key ? frameStart(o) : null,
+    };
+  }
+  const s = fieldSession;
+  const before = s.tracked ? null : historyState();
+  if (key) {
+    if (!adjustNumber(s)) return;
+    syncGeometry(t);
   } else if (t.hasAttribute('data-bullet')) {
-    n.notes[+d.bullet] = t.value;
+    o.notes[+d.bullet] = t.value;
     autosize(t);
   } else if (t.id === 'label') o.label = t.value;
   else if (d.config) {
-    if (t.value === '') delete o[d.config];
+    if (!t.value) delete o[d.config];
     else o[d.config] = d.config === 'weight' ? +t.value : t.value;
-    if (['from', 'to', 'route'].includes(d.config)) renderPanel();
+    if (d.config === 'pattern') o.dash = t.value === 'dash';
+  } else return;
+  if (!s.tracked) {
+    if (historyState() === before) return;
+    record(before);
+    s.tracked = true;
   }
   changed();
   draw();
+  if (d.config && (o.kind || ['from', 'to', 'route'].includes(d.config))) renderPanel();
+}
+panel.addEventListener('input', editField);
+panel.addEventListener('change', (e) => {
+  if (fieldSession?.t !== e.target) editField(e);
+  finishField();
 });
 panel.addEventListener('focusout', (e) => {
-  delete e.target.dataset.tracked;
+  if (fieldSession?.t === e.target) finishField();
 });
-panel.addEventListener('change', (e) => {
-  const t = e.target,
-    key = t.dataset.value,
-    n = getNode(selected),
-    o = n || getEdge(selected);
-  delete t.dataset.tracked;
-  if (t.id === 'size') {
-    syncPosition(n);
-    return;
-  }
-  if (key && byFrame(selected)) return frameNumber(t, byFrame(selected));
-  if (!key || !o) return;
-  if (!t.value && ['x', 'y'].includes(key)) {
-    t.value = o[key];
-    return;
-  }
-  record();
-  if (!t.value) delete o[key];
-  else o[key] = clamp(+t.value, +t.min, +t.max);
-  if (n) {
-    keep(n, b);
-    syncPosition(n);
-  }
-  t.value = o[key] ?? '';
-  changed();
-  draw();
-});
-function syncPosition(n) {
-  for (let k of ['x', 'y']) {
-    let t = panel.querySelector('[data-value="' + k + '"]');
-    if (t) t.value = +n[k].toFixed(2);
-  }
-}
