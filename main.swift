@@ -252,15 +252,24 @@ final class BoardApp: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWit
     decisionHandler(
       url?.isFileURL == true && url?.lastPathComponent == "index.html" ? .allow : .cancel)
   }
+  // Keep the file chooser in its own AppKit modal session. When hosted as a
+  // WebKit window sheet it can display a selection with its Open action disabled.
+  private func chooseFile(_ panel: NSOpenPanel) -> URL? {
+    panel.canChooseFiles = true
+    panel.canChooseDirectories = false
+    panel.allowsMultipleSelection = false
+    panel.resolvesAliases = true
+    NSApp.activate(ignoringOtherApps: true)
+    window.makeKeyAndOrderFront(nil)
+    return panel.runModal() == .OK ? panel.url : nil
+  }
   func webView(
     _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
     initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void
   ) {
     let panel = NSOpenPanel()
-    panel.canChooseDirectories = false
-    panel.allowsMultipleSelection = false
     panel.allowedContentTypes = [.image, .json]
-    panel.beginSheetModal(for: window) { r in completionHandler(r == .OK ? panel.urls : nil) }
+    completionHandler(chooseFile(panel).map { [$0] })
   }
   func webView(
     _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
@@ -546,11 +555,7 @@ final class BoardApp: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWit
           panel.title = "Choose a whiteboard photo"
           panel.prompt = "Open Photo"
           panel.message = "Choose a JPEG, HEIC, PNG or another supported image."
-          panel.canChooseFiles = true
-          panel.canChooseDirectories = false
-          panel.allowsMultipleSelection = false
-          panel.resolvesAliases = true
-          guard await panel.beginSheetModal(for: window) == .OK, let url = panel.url else {
+          guard let url = chooseFile(panel) else {
             replyHandler("", nil)
             return
           }
