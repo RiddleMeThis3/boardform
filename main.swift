@@ -1,0 +1,546 @@
+import Cocoa
+import ImageIO
+import PDFKit
+import UniformTypeIdentifiers
+import Vision
+import WebKit
+
+enum BoardError: Error, LocalizedError {
+  case problem(String)
+  var errorDescription: String? {
+    if case .problem(let msg) = self { return msg }
+    return nil
+  }
+}
+func jpeg(_ source: CGImageSource, size: Int = 3600) throws -> (CGImage, Data) {
+  let options: [CFString: Any] = [
+    kCGImageSourceCreateThumbnailFromImageAlways: true,
+    kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: size,
+  ]
+  guard let img = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+    throw BoardError.problem("Cannot open this image. Try a JPEG or PNG.")
+  }
+  let bitmap = NSBitmapImageRep(cgImage: img)
+  guard let data = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.89])
+  else { throw BoardError.problem("Cannot encode this image.") }
+  return (img, data)
+}
+func readText(_ image: CGImage) throws -> [[String: Any]] {
+  let request = VNRecognizeTextRequest()
+  request.recognitionLevel = .accurate
+  request.usesLanguageCorrection = true
+  request.automaticallyDetectsLanguage = true
+  request.minimumTextHeight = 0.009
+  try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+  return (request.results ?? []).compactMap { item in
+    let choices = item.topCandidates(3)
+    guard let best = choices.first else { return nil }
+    let r = item.boundingBox
+    return [
+      "label": best.string, "confidence": Double(best.confidence), "x": r.midX, "y": 1 - r.midY,
+      "w": r.width, "h": r.height, "alternatives": choices.dropFirst().map { $0.string },
+    ]
+  }
+}
+@MainActor
+final class PDFMaker: NSObject, WKNavigationDelegate {
+  let renderer: WKWebView
+  var ready: CheckedContinuation<Void, Error>?
+  init(w: CGFloat, h: CGFloat) {
+    let config = WKWebViewConfiguration()
+    config.defaultWebpagePreferences.allowsContentJavaScript = false
+    renderer = WKWebView(frame: CGRect(x: 0, y: 0, width: w, height: h), configuration: config)
+    super.init()
+    renderer.navigationDelegate = self
+  }
+  func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    ready?.resume()
+    ready = nil
+  }
+  func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+    ready?.resume(throwing: error)
+    ready = nil
+  }
+  func webView(
+    _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
+    withError error: Error
+  ) {
+    ready?.resume(throwing: error)
+    ready = nil
+  }
+  func build(_ pages: [String]) async throws -> PDFDocument {
+    let doc = PDFDocument()
+    for page in pages {
+      try await withCheckedThrowingContinuation { continuation in
+        ready = continuation
+        renderer.loadHTMLString(
+          "<!doctype html><meta charset=utf-8><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none';style-src 'unsafe-inline'\"><style>*{box-sizing:border-box}body{margin:0;background:white;overflow:hidden}svg{display:block}</style>"
+            + page, baseURL: nil)
+      }
+      let config = WKPDFConfiguration()
+      config.rect = renderer.bounds
+      let data = try await renderer.pdf(configuration: config)
+      guard let pdf = PDFDocument(data: data), let result = pdf.page(at: 0) else {
+        throw BoardError.problem("Unable to draw page.")
+      }
+      doc.insert(result, at: doc.pageCount)
+    }
+    return doc
+  }
+}
+
+@MainActor
+final class BoardApp: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply,
+  WKUIDelegate, WKNavigationDelegate, NSWindowDelegate
+{
+  var window: NSWindow!
+  var web: BoardView!
+  var dataDir: URL!
+  var allowClose = false
+  var transfer: PhotoTransfer?
+  let reader = AgentRunner()
+  let boardBridge = BoardBridge()
+  func applicationDidFinishLaunching(_ note: Notification) {
+    do {
+      #if QA
+        dataDir = URL(
+          fileURLWithPath: ProcessInfo.processInfo.environment["BOARD_DIR"]!, isDirectory: true)
+      #else
+        dataDir = try FileManager.default.url(
+          for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
+        ).appendingPathComponent("Boardform/Boards", isDirectory: true)
+      #endif
+      try FileManager.default.createDirectory(at: dataDir, withIntermediateDirectories: true)
+    } catch {
+      NSAlert(error: error).runModal()
+      NSApp.terminate(nil)
+      return
+    }
+    let root = NSMenu()
+    func menu(_ title: String, _ items: [(String, Selector, String)]) {
+      let base = root.addItem(withTitle: title, action: nil, keyEquivalent: "")
+      let submenu = NSMenu(title: title)
+      base.submenu = submenu
+      for (text, sel, key) in items {
+        let m = submenu.addItem(withTitle: text, action: sel, keyEquivalent: key)
+        if [#selector(jsAction(_:)), #selector(quit)].contains(sel) { m.target = self }
+      }
+    }
+    let j = #selector(jsAction(_:))
+    menu(
+      "Boardform",
+      [
+        ("About Boardform", #selector(NSApp.orderFrontStandardAboutPanel(_:)), ""),
+        ("Hide Boardform", #selector(NSApp.hide(_:)), "h"),
+        ("Quit Boardform", #selector(quit), "q"),
+      ])
+    menu(
+      "File",
+      [
+        ("New Board", j, "n"), ("My Boards", j, "o"), ("Scan Board…", j, "i"), ("Save", j, "s"),
+        ("Print…", j, "p"), ("Close", #selector(NSWindow.performClose(_:)), "w"),
+      ])
+    menu(
+      "Edit",
+      [
+        ("Undo", j, "z"), ("Redo", j, "Z"), ("Cut", #selector(NSText.cut(_:)), "x"),
+        ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"),
+        ("Select All", j, "a"),
+      ])
+    menu(
+      "View",
+      [
+        ("Boardform Agent…", j, "k"), ("Fit Board", j, "0"), ("Zoom In", j, "="),
+        ("Zoom Out", j, "-"), ("Focus Mode", j, "f"),
+        ("Toggle Full Screen", #selector(NSWindow.toggleFullScreen(_:)), ""),
+      ])
+    menu(
+      "Window",
+      [
+        ("Minimize", #selector(NSWindow.miniaturize(_:)), "m"),
+        ("Zoom", #selector(NSWindow.zoom(_:)), ""),
+      ])
+    menu("Help", [("Boardform Help", j, "?")])
+    if let file = root.item(at: 1)?.submenu {
+      BoardView.installCapture(in: file, at: 3)
+      file.insertItem(.separator(), at: 4)
+    }
+    NSApp.mainMenu = root
+    let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1400, height: 900)
+    window = NSWindow(
+      contentRect: CGRect(
+        x: 0, y: 0, width: min(1480, screen.width - 42), height: min(910, screen.height - 65)),
+      styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
+      backing: .buffered, defer: false)
+    window.title = "Boardform"
+    window.titlebarAppearsTransparent = true
+    window.titleVisibility = .hidden
+    window.minSize = NSSize(width: 900, height: 620)
+    window.delegate = self
+    window.center()
+    let conf = WKWebViewConfiguration()
+    conf.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "boardform")
+    conf.mediaTypesRequiringUserActionForPlayback = []
+    conf.preferences.isElementFullscreenEnabled = true
+    web = BoardView(frame: window.contentView!.bounds, configuration: conf)
+    web.autoresizingMask = [.width, .height]
+    web.uiDelegate = self
+    web.navigationDelegate = self
+    window.contentView!.addSubview(web)
+    if let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "ui") {
+      web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+    }
+    #if !QA
+      window.makeKeyAndOrderFront(nil)
+      NSApp.activate(ignoringOtherApps: true)
+    #endif
+  }
+  func webView(
+    _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+    decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+  ) {
+    let url = action.request.url
+    decisionHandler(
+      url?.isFileURL == true && url?.lastPathComponent == "index.html" ? .allow : .cancel)
+  }
+  func webView(
+    _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+    initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void
+  ) {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = false
+    panel.allowsMultipleSelection = false
+    panel.allowedContentTypes = [.image, .json]
+    panel.beginSheetModal(for: window) { r in completionHandler(r == .OK ? panel.urls : nil) }
+  }
+  func webView(
+    _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+    initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+    decisionHandler: @escaping (WKPermissionDecision) -> Void
+  ) {
+    decisionHandler(frame.isMainFrame && type == .camera ? .grant : .deny)
+  }
+  @objc func jsAction(_ item: NSMenuItem) {
+    let actions = [
+      "Boardform Agent…": "agent", "Select All": "all", "New Board": "new", "My Boards": "library",
+      "Save": "save", "Print…": "print", "Scan Board…": "scan", "Undo": "undo", "Redo": "redo",
+      "Fit Board": "fit", "Zoom In": "plus", "Zoom Out": "minus", "Focus Mode": "focus",
+      "Boardform Help": "help",
+    ]
+    if let a = actions[item.title] { web.evaluateJavaScript("nativeMenu('\(a)')") }
+  }
+  @objc func quit() { window.performClose(nil) }
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    if allowClose { return true }
+    web.callAsyncJavaScript(
+      "return !window.appReady || !edited || await persist()", arguments: [:], in: nil, in: .page
+    ) { result in
+      if case .success(let ok) = result, (ok as? Bool) == false { return }
+      self.allowClose = true
+      self.window.close()
+    }
+    return false
+  }
+  func windowWillClose(_ notification: Notification) {
+    boardBridge.close()
+    reader.stop(closing: true)
+    transfer?.stop()
+    transfer = nil
+  }
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+  func boardFile(_ id: String) throws -> URL {
+    guard UUID(uuidString: id) != nil else { throw BoardError.problem("Invalid board identifier.") }
+    return dataDir.appendingPathComponent(id + ".json")
+  }
+  func saveData(_ data: Data, _ name: String) async throws -> Bool {
+    #if QA
+      try data.write(to: dataDir.appendingPathComponent(name))
+      return true
+    #else
+      let picker = NSSavePanel()
+      picker.nameFieldStringValue = name
+      picker.canCreateDirectories = true
+      if let type = UTType(filenameExtension: (name as NSString).pathExtension) {
+        picker.allowedContentTypes = [type]
+      }
+      let response = await picker.beginSheetModal(for: window)
+      guard response == .OK, let url = picker.url else { return false }
+      try data.write(to: url, options: .atomic)
+      return true
+    #endif
+  }
+  func userContentController(
+    _ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+    replyHandler: @escaping (Any?, String?) -> Void
+  ) {
+    guard message.frameInfo.isMainFrame, let d = message.body as? [String: Any],
+      let op = d["op"] as? String
+    else {
+      replyHandler(nil, "Invalid command")
+      return
+    }
+    let id = d["id"] as? String ?? ""
+    let name = d["name"] as? String ?? "Boardform"
+    Task {
+      do {
+        switch op {
+        case "beginTransfer":
+          transfer?.stop()
+          let current = try PhotoTransfer()
+          transfer = current
+          current.onPhoto = { [weak self] data in
+            self?.transfer = nil
+            self?.web.callAsyncJavaScript(
+              "await receiveCapture(photo)", arguments: ["photo": data], in: nil, in: .page,
+              completionHandler: nil)
+          }
+          current.onEnd = { [weak self] message in
+            self?.transfer = nil
+            self?.web.callAsyncJavaScript(
+              "endTransfer(reason)", arguments: ["reason": message], in: nil, in: .page,
+              completionHandler: nil)
+          }
+          replyHandler(try await current.start(), nil)
+        case "endTransfer":
+          transfer?.stop()
+          transfer = nil
+          replyHandler(true, nil)
+        case "iphone":
+          let x = d["x"] as? CGFloat ?? 72
+          let y = d["y"] as? CGFloat ?? 56
+          replyHandler(true, nil)
+          DispatchQueue.main.async { [weak self] in self?.web.showDeviceMenu(x: x, y: y) }
+        #if QA
+          case "testTransfer":
+            guard let path = d["address"] as? String, let url = URL(string: path),
+              url.host == "127.0.0.1",
+              let qr = d["code"] as? String,
+              let bytes = Data(base64Encoded: String(qr.split(separator: ",").last ?? "")),
+              let jpeg = d["image"] as? String, let payload = Data(base64Encoded: jpeg)
+            else { throw BoardError.problem("Bad test configuration") }
+            let request = VNDetectBarcodesRequest()
+            request.symbologies = [.qr]
+            try VNImageRequestHandler(data: bytes, options: [:]).perform([request])
+            guard request.results?.first?.payloadStringValue == path,
+              let post = URL(string: "/photo", relativeTo: url)?.absoluteURL
+            else { throw BoardError.problem("QR round trip failed") }
+            var upload = URLRequest(url: post)
+            upload.httpMethod = "POST"
+            upload.httpBody = payload
+            upload.setValue(url.fragment, forHTTPHeaderField: "X-Boardform")
+            let (_, response) = try await URLSession.shared.data(for: upload)
+            replyHandler((response as? HTTPURLResponse)?.statusCode == 200, nil)
+          case "testReceive":
+            guard let jpeg64 = d["image"] as? String, let data = Data(base64Encoded: jpeg64) else {
+              throw BoardError.problem("No test data")
+            }
+            let pb = NSPasteboard.withUniqueName()
+            defer { pb.releaseGlobally() }
+            let type = NSPasteboard.PasteboardType(UTType.jpeg.identifier)
+            pb.setData(data, forType: type)
+            let responder = web.validRequestor(forSendType: nil, returnType: type) as? BoardView
+            let installed = NSApp.mainMenu?.item(at: 1)?.submenu?.items.contains {
+              $0.identifier == .init(NSMenuItem.importFromDeviceIdentifier.rawValue)
+            }
+            replyHandler(installed == true && responder === web && web.readSelection(from: pb), nil)
+        #endif
+        case "agentInfo":
+          let path = Bundle.main.executableURL!.path
+          let codex = AgentRunner.executable("codex")
+          let claude = AgentRunner.executable("claude")
+          replyHandler(
+            [
+              "path": path, "codex": codex != nil, "claude": claude != nil,
+              "codexPath": codex?.path ?? "", "claudePath": claude?.path ?? "",
+            ] as [String: Any], nil)
+        case "copyCommand":
+          guard let text = d["command"] as? String, text.hasSuffix(" --mcp"), text.count < 5000
+          else { throw BoardError.problem("Invalid setup command.") }
+          NSPasteboard.general.clearContents()
+          replyHandler(NSPasteboard.general.setString(text, forType: .string), nil)
+        case "mcp":
+          if d["enabled"] as? Bool == true {
+            try boardBridge.open(web)
+          } else {
+            boardBridge.close()
+          }
+          replyHandler(true, nil)
+        case "analyzePhoto", "agentEdit":
+          guard UUID(uuidString: id) != nil, let provider = d["provider"] as? String,
+            ["codex", "claude"].contains(provider)
+          else { throw BoardError.problem("Invalid agent request.") }
+          var photo: Data?
+          if op == "analyzePhoto" {
+            guard let image = d["data"] as? String, let bytes = Data(base64Encoded: image) else {
+              throw BoardError.problem("Invalid photo request.")
+            }
+            photo = bytes
+          }
+          let context = d["context"] as? String ?? ""
+          guard context.utf8.count <= 700000 else {
+            throw BoardError.problem("This board is too large to send. Work in a smaller section.")
+          }
+          replyHandler(try await reader.run(provider, photo: photo, context: context, id: id), nil)
+        case "stopAnalysis":
+          reader.stop(id: id)
+          replyHandler(true, nil)
+        case "openReference":
+          guard let path = d["url"] as? String, let address = URL(string: path),
+            ["http", "https"].contains(address.scheme?.lowercased() ?? ""),
+            address.host != nil, address.user == nil, address.password == nil
+          else {
+            throw BoardError.problem("Invalid web reference")
+          }
+          replyHandler(NSWorkspace.shared.open(address), nil)
+        case "sideRead", "sideWrite":
+          let key = d["key"] as? String
+          guard key == "workspace" || (key == "versions" && UUID(uuidString: id) != nil) else {
+            throw BoardError.problem("Invalid document")
+          }
+          let file = dataDir.appendingPathComponent(
+            key == "workspace" ? "workspace.json" : "versions-" + id + ".json")
+          if op == "sideRead" {
+            let value =
+              FileManager.default.fileExists(atPath: file.path)
+              ? try String(contentsOf: file, encoding: .utf8) : ""
+            replyHandler(value, nil)
+          } else {
+            guard let body = d["json"] as? String else { throw BoardError.problem("Empty record") }
+            try body.write(to: file, atomically: true, encoding: .utf8)
+            replyHandler(true, nil)
+          }
+        case "profiles":
+          let url = dataDir.appendingPathComponent("styles.json")
+          let contents =
+            FileManager.default.fileExists(atPath: url.path)
+            ? try String(contentsOf: url, encoding: .utf8) : "{}"
+          replyHandler(contents, nil)
+        case "saveProfiles":
+          guard let json = d["json"] as? String else { throw BoardError.problem("Missing styles") }
+          try json.write(
+            to: dataDir.appendingPathComponent("styles.json"), atomically: true, encoding: .utf8)
+          replyHandler(true, nil)
+        case "list":
+          var rows = [[String: Any]]()
+          for f in try FileManager.default.contentsOfDirectory(
+            at: dataDir, includingPropertiesForKeys: nil)
+          where f.pathExtension == "json"
+            && UUID(uuidString: f.deletingPathExtension().lastPathComponent) != nil
+          {
+            if let data = try? Data(contentsOf: f),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let key = obj["id"] as? String, key == f.deletingPathExtension().lastPathComponent
+            {
+              rows.append([
+                "id": key, "title": obj["title"] as? String ?? "Untitled",
+                "modified": obj["modified"] as? Double ?? 0,
+              ])
+            }
+          }
+          rows.sort { ($0["modified"] as! Double) > ($1["modified"] as! Double) }
+          replyHandler(rows, nil)
+        case "load": replyHandler(try String(contentsOf: boardFile(id), encoding: .utf8), nil)
+        case "save":
+          guard let json = d["json"] as? String else { throw BoardError.problem("Missing data") }
+          try json.write(to: boardFile(id), atomically: true, encoding: .utf8)
+          replyHandler(true, nil)
+        case "delete":
+          let file = try boardFile(id)
+          let versions = dataDir.appendingPathComponent("versions-" + id + ".json")
+          if FileManager.default.fileExists(atPath: versions.path) {
+            try FileManager.default.removeItem(at: versions)
+          }
+          try FileManager.default.removeItem(at: file)
+          replyHandler(true, nil)
+        case "photo":
+          let panel = NSOpenPanel()
+          panel.allowedContentTypes = [.image]
+          panel.allowsMultipleSelection = false
+          let answer = await panel.beginSheetModal(for: window)
+          if answer == .OK, let u = panel.url, let src = CGImageSourceCreateWithURL(u as CFURL, nil)
+          {
+            let (_, jpegData) = try jpeg(src)
+            replyHandler("data:image/jpeg;base64," + jpegData.base64EncodedString(), nil)
+          } else {
+            replyHandler("", nil)
+          }
+        case "ocr", "normalize":
+          guard let str = d["data"] as? String, let bytes = Data(base64Encoded: str),
+            let src = CGImageSourceCreateWithData(bytes as CFData, nil)
+          else { throw BoardError.problem("Use a JPEG, HEIC or PNG photo.") }
+          let (img, compressed) = try jpeg(src)
+          if op == "normalize" {
+            replyHandler("data:image/jpeg;base64," + compressed.base64EncodedString(), nil)
+            return
+          }
+          let result = try await Task.detached(priority: .userInitiated) { try readText(img) }.value
+          replyHandler(result, nil)
+        case "export":
+          guard let txt = d["data"] as? String, let bytes = Data(base64Encoded: txt) else {
+            throw BoardError.problem("Missing export.")
+          }
+          replyHandler(try await saveData(bytes, name), nil)
+        case "pdf", "print":
+          guard let pages = d["pages"] as? [String], let w = d["width"] as? CGFloat,
+            let h = d["height"] as? CGFloat, !pages.isEmpty
+          else { throw BoardError.problem("Missing pages.") }
+          let maker = PDFMaker(w: w, h: h)
+          let doc = try await maker.build(pages)
+          if op == "print" {
+            let info = NSPrintInfo.shared.copy() as! NSPrintInfo
+            info.paperSize = NSSize(width: h, height: w)
+            info.orientation = .landscape
+            info.leftMargin = 0
+            info.rightMargin = 0
+            info.topMargin = 0
+            info.bottomMargin = 0
+            if let job = doc.printOperation(
+              for: info, scalingMode: .pageScaleToFit, autoRotate: true)
+            {
+              job.showsPrintPanel = true
+              job.showsProgressPanel = true
+              replyHandler(job.run(), nil)
+            } else {
+              throw BoardError.problem("Save a PDF and print it in Preview.")
+            }
+          } else if let bytes = doc.dataRepresentation() {
+            replyHandler(try await saveData(bytes, name), nil)
+          } else {
+            throw BoardError.problem("PDF export failed.")
+          }
+        default: throw BoardError.problem("Unsupported command")
+        }
+      } catch { replyHandler(nil, error.localizedDescription) }
+    }
+  }
+  #if QA
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+      Task {
+        do {
+          let code = try String(
+            contentsOf: dataDir.appendingPathComponent("qa.js"), encoding: .utf8)
+          let value: Any? = try await webView.callAsyncJavaScript(
+            code, arguments: [:], in: nil, contentWorld: .page)
+          print(value ?? "No result")
+        } catch { print(error as NSError) }
+        NSApp.terminate(nil)
+      }
+    }
+  #endif
+}
+if CommandLine.arguments.dropFirst().first == "--mcp" {
+  BoardBridge.serve()
+  exit(0)
+}
+MainActor.assumeIsolated {
+  let app = NSApplication.shared
+  let delegate = BoardApp()
+  app.delegate = delegate
+  #if QA
+    app.setActivationPolicy(.accessory)
+  #else
+    app.setActivationPolicy(.regular)
+  #endif
+  app.run()
+
+}

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="color-scheme" content="light" />
+  <title>Boardform · Send a photo</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font:
+        16px 'Helvetica Neue',
+        Helvetica,
+        Arial,
+        sans-serif;
+      color: #222c3b;
+      background: #f8f9fb;
+    }
+    main {
+      margin: auto;
+      padding: clamp(28px, 7vh, 66px) 24px 32px;
+      max-width: 480px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 21px;
+      font-weight: 660;
+      letter-spacing: -0.6px;
+    }
+    h1 {
+      font-size: 32px;
+      letter-spacing: -1.1px;
+      margin: 40px 0 8px;
+      line-height: 1.14;
+    }
+    p {
+      margin: 0 0 26px;
+      line-height: 1.5;
+      color: #526072;
+    }
+    label {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      border-radius: 4px;
+      height: 54px;
+      background: #27394e;
+      color: white;
+      margin: 12px 0;
+      font-weight: 580;
+      cursor: pointer;
+    }
+    label + label {
+      color: #27394e;
+      background: white;
+      border: 1px solid #d7dde5;
+    }
+    small {
+      display: block;
+      margin-top: 22px;
+      color: #657182;
+      line-height: 1.5;
+      font-size: 13px;
+    }
+    #status {
+      margin: 18px 0 0;
+      color: #8a3524;
+      font-size: 15px;
+    }
+    input,
+    [hidden] {
+      display: none;
+    }
+  </style>
+  <main>
+    <header>
+      <svg width="32" height="32" viewBox="0 0 38 38">
+        <rect width="38" height="38" rx="4" fill="#23344a" />
+        <path
+          d="M8 26V11q0-3 3-3h8l-6 11 6 0-5 10h-3q-3 0-3-3M22 8h3a5 5 0 0 1 2 9.6A6 6 0 0 1 24 29h-7l6-12h-6Z"
+          fill="#fff"
+        /></svg
+      >Boardform
+    </header>
+    <h1>Send a whiteboard photo</h1>
+    <p id="message">Hold your phone horizontally. Include all four corners of the board.</p>
+    <section>
+      <label
+        ><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+          <path d="M5 6h2l2-3h6l2 3h3q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 3-2Z" />
+          <circle cx="12" cy="13" r="4" /></svg
+        >Take photo<input type="file" accept="image/*" capture="environment"
+      /></label>
+      <label>Choose existing photo<input type="file" accept="image/*" /></label>
+      <small
+        >Confirming a photo sends it directly to the Mac that displayed this code. Use only on trusted Wi-Fi.
+        This local transfer is unencrypted.</small
+      >
+    </section>
+    <p id="status" role="status"></p>
+  </main>
+  <script>
+    const key = location.hash.slice(1),
+      el = (s) => document.querySelector(s);
+    function state(title, message, hide) {
+      el('h1').textContent = title;
+      el('#message').textContent = message;
+      el('section').hidden = hide;
+    }
+    if (!/^[a-f0-9-]{36}$/.test(key))
+      state('Scan a new code', 'Open Boardform on your Mac and request a QR code.', true);
+    for (const input of document.querySelectorAll('input'))
+      input.onchange = async () => {
+        const file = input.files[0];
+        input.value = '';
+        if (!file) return;
+        const note = el('#status');
+        note.textContent = '';
+        if (file.size > 41943040) {
+          note.textContent = 'Choose an image under 40 MB.';
+          return;
+        }
+        state('Sending photo…', 'Keep this page open until the photo arrives.', true);
+        try {
+          let res = await fetch('/photo', {
+            method: 'POST',
+            headers: { 'X-Boardform': key, 'Content-Type': 'application/octet-stream' },
+            body: file,
+            cache: 'no-store',
+            credentials: 'omit',
+          });
+          if (res.ok) {
+            state(
+              'Photo received',
+              'Review the labels and connections in Boardform on your Mac. You can close this page.',
+              true,
+            );
+            return;
+          }
+          if (res.status === 415 || res.status === 413) {
+            state('Try another image', 'Choose a HEIC, JPEG or PNG under 40 MB.', false);
+            return;
+          }
+          throw Error();
+        } catch {
+          state(
+            'Check your Mac',
+            'If the photo hasn’t arrived, check that both devices are on the same Wi-Fi and scan a fresh code.',
+            true,
+          );
+        }
+      };
+  </script>
+</html>

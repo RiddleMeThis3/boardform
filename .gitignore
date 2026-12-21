@@ -1,0 +1,21 @@
+.DS_Store
+*.app/
+.boardform-test.*/
+*.xcuserstate
+xcuserdata/
+DerivedData/
+.build/
+*.log
+.env*
+*.zip
+__pycache__/
+*.pyc
+*.pdf
+# Keep personal diagrams and photos out of the source tree.
+*.json
+!ui/*-schema.json
+*.heic
+*.jpeg
+*.jpg
+*.png
+!docs/*.png

@@ -1,0 +1,382 @@
+/* Supplemental layout tools stay out of the printed SVG. */
+#view #rulers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+#view:has(#rulers:not([hidden])) + #tools {
+  top: 26px;
+}
+.aidHint {
+  width: 205px;
+  padding: 6px 10px 9px;
+  white-space: normal;
+  font-size: 12px;
+  color: var(--gray);
+  line-height: 1.45;
+}
+.frame {
+  cursor: move;
+}
+.frame text {
+  pointer-events: none;
+}
+.frame:hover > rect[fill='none'] {
+  stroke: #627c90;
+}
+.fold,
+.bubble {
+  cursor: pointer;
+}
+[data-stretch] {
+  cursor: nwse-resize;
+}
+.bubble:hover rect,
+.fold:hover rect {
+  fill: #e4ecf3;
+}
+.frameActions {
+  margin: 15px 0;
+  gap: 5px;
+}
+.frameActions button {
+  padding: 0 8px;
+  font-size: 12px;
+  min-height: 32px;
+  flex: 1;
+  gap: 6px;
+}
+.jumpBtn {
+  font-size: 13px;
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  font-weight: 400;
+  min-height: 32px;
+}
+#inspector .control:has(select[data-config='parent']) {
+  margin-top: 8px;
+}
+.outlineList {
+  max-height: 60vh;
+  overflow: auto;
+}
+#inspector .infoLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 5px 0 -5px;
+}
+#inspector .infoLine button {
+  min-height: 26px;
+}
+#inspector .inspectorHead + .field {
+  margin-top: 6px;
+}
+#inspector .fields.two {
+  gap: 9px;
+}
+#inspector .fields.two select {
+  font-size: 12.5px;
+}
+#inspector .sub {
+  font-size: 12.5px;
+}
+#peek .peekMore {
+  font-size: 13px;
+  line-height: 1.45;
+  margin-top: 4px;
+  color: #445463;
+}
+#peek .peekHelp {
+  font-size: 11.5px;
+  margin-top: 9px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+#dialog:has(.detailTitle) {
+  width: min(500px, 94vw);
+}
+#dialog h2:has(.detailTitle) {
+  min-width: 0;
+}
+.detailTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.infoSection {
+  padding: 13px 0 0;
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.infoSection .kicker {
+  margin-bottom: 6px;
+}
+.infoSection ul {
+  padding-left: 20px;
+  margin: 6px 0;
+}
+.infoSection li + li {
+  margin-top: 4px;
+}
+.longNote {
+  white-space: pre-wrap;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.refLine,
+.refLink {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  word-break: break-word;
+  white-space: normal;
+  font-weight: 400;
+  text-align: left;
+  padding: 3px 4px;
+  user-select: text;
+  -webkit-user-select: text;
+  min-height: 25px;
+}
+.refLink {
+  color: #245778;
+}
+.refLink:hover {
+  text-decoration: underline;
+}
+.dependencyList {
+  max-height: 160px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 5px 10px;
+}
+.dependencyList .check {
+  margin: 0;
+  min-height: 32px;
+  font-weight: 400;
+  font-size: 13px;
+}
+#dialog.large:has(.workspace) {
+  width: min(1040px, 96vw);
+  padding: 20px 23px;
+}
+.workspace {
+  display: grid;
+  grid-template-columns: 205px minmax(0, 1fr);
+  height: min(560px, calc(93vh - 105px));
+  gap: 22px;
+}
+.workspace aside {
+  border-right: 1px solid var(--line);
+  padding-right: 15px;
+  overflow: auto;
+}
+.scope {
+  font-size: 13px;
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  padding-right: 8px;
+  font-weight: 400;
+  gap: 8px;
+}
+.scope.picked {
+  font-weight: 500;
+}
+.scope small {
+  margin-left: auto;
+  color: var(--gray);
+  font-variant-numeric: tabular-nums;
+}
+.projectHead {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding: 8px 0 2px 9px;
+}
+.workContent {
+  overflow: auto;
+  min-width: 0;
+  padding: 0 4px 10px;
+}
+.workContent .gallery {
+  gap: 13px;
+  margin-top: 15px;
+}
+.workContent .tile {
+  border-color: #d8dfe4;
+  align-self: start;
+}
+.workContent .tile h3 {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.workContent .tile .sub {
+  font-size: 11.5px;
+}
+.workContent .tile .preview {
+  padding: 7px;
+  aspect-ratio: 1.82;
+  display: grid;
+  place-items: center;
+  background: #fbfcfc;
+}
+.workContent .preview:hover {
+  background: #f0f4f7;
+}
+.workContent .tile .preview > svg {
+  width: 100%;
+  height: auto;
+}
+.workContent .tile .preview svg svg {
+  width: revert;
+  height: revert;
+}
+.workContent .tile .pair {
+  gap: 3px;
+  padding: 8px 6px 8px 11px;
+}
+.workContent .tile .icon,
+.workFolder .icon {
+  width: 28px;
+  min-height: 28px;
+  flex: none;
+}
+.workFolder {
+  margin: 15px 0 0;
+  color: var(--blue);
+}
+.workFolder div {
+  display: flex;
+}
+.workContent > .row input {
+  padding: 8px 11px;
+  font-size: 13px;
+}
+.workContent > .row button {
+  flex-shrink: 0;
+  font-size: 13px;
+}
+.workContent .tile .icon {
+  color: #586779;
+}
+#noMatch,
+.explanation {
+  margin: 14px 0;
+}
+.historyGrid {
+  display: grid;
+  grid-template-columns: 218px minmax(0, 1fr);
+  gap: 18px;
+}
+#historyList {
+  overflow: auto;
+  max-height: 365px;
+}
+.historyRow {
+  flex-direction: column;
+  display: flex;
+  gap: 5px;
+  padding: 9px 12px;
+  font-size: 13px;
+  align-items: flex-start;
+  width: 100%;
+}
+.historyRow .cut {
+  max-width: 100%;
+}
+.historyRow small {
+  color: var(--gray);
+  font-size: 11.5px;
+}
+.sheetMini {
+  padding: 4px;
+  border: 1px solid var(--line);
+  margin-bottom: 13px;
+}
+.sheetMini > svg {
+  width: 100%;
+  height: auto;
+}
+#dialog:has(#sheetFields) .printGrid {
+  grid-template-columns: minmax(0, 1fr) 275px;
+  align-items: start;
+}
+#dialog:has(#sheetFields) .printPreview {
+  position: sticky;
+  top: 0;
+}
+.printControls {
+  overflow: auto;
+  max-height: calc(94vh - 154px);
+  padding: 0 6px 5px 3px;
+  font-size: 13px;
+}
+.printControls select {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+#sheetFields {
+  border-block: 1px solid var(--line);
+  background: #f9fafb;
+  padding: 7px 10px;
+  margin-bottom: 10px;
+}
+#dialog.large #sheetFields label.field {
+  font-size: 12px;
+  margin: 3px 0 5px;
+}
+#sheetFields input {
+  padding: 6px;
+}
+#sheetFields .link {
+  min-height: 28px;
+  padding: 0 5px;
+}
+#sheetFields .fields > div {
+  min-width: 0;
+}
+#dialog.large:has(.workspace) .head {
+  margin-bottom: 18px;
+}
+#tools button[data-tool='layers'] {
+  width: 35px;
+}
+#dialog .head h2 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.45px;
+}
+@media (max-width: 1030px) {
+  .workContent .gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .workspace {
+    grid-template-columns: 184px minmax(0, 1fr);
+  }
+}
+@media (max-width: 1200px) {
+  body:has(#inspector:not([hidden])) #bottom button.dimension:not(#styleLabel) {
+    display: none;
+  }
+  body:has(#inspector:not([hidden])) #bottom .vline {
+    display: none;
+  }
+}
+@media (max-width: 1015px) {
+  body:has(#inspector:not([hidden])) #bottom #styleLabel {
+    display: none;
+  }
+}
+@media (max-height: 710px) {
+  .printControls {
+    max-height: calc(94vh - 140px);
+  }
+}

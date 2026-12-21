@@ -1,0 +1,309 @@
+#dialog.large:has(.scanGrid) {
+  width: min(1080px, 96vw);
+  padding: 19px 22px 15px;
+}
+#dialog.large .scanGrid {
+  align-items: start;
+  grid-template-columns: minmax(0, 1.36fr) minmax(365px, 1fr);
+  gap: 24px;
+}
+.scanRight,
+.scanLeft {
+  overflow: auto;
+  min-width: 0;
+  max-height: calc(94vh - 142px);
+  padding-right: 4px;
+}
+#dialog.large:has(.scanGrid) .actions {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 12px;
+}
+#dialog.large:has(.scanGrid) .head {
+  margin-bottom: 13px;
+}
+.scanLeft > * {
+  flex-shrink: 0;
+}
+#dialog .scanLeft #photoBox,
+#dialog .scanLeft #draftPreview {
+  width: 100%;
+}
+#dialog .scanLeft #draftPreview {
+  background: white;
+}
+#dialog .scanLeft #photoBox.filled {
+  background: #e9edf0;
+}
+#photoMarker {
+  position: absolute;
+  pointer-events: none;
+  outline: 2px solid white;
+  box-shadow:
+    0 0 0 3px #36597d,
+    0 0 0 999px #19263733;
+}
+#photoZoom {
+  height: clamp(62px, 10vh, 112px);
+  background: #f6f8f9;
+  border: 1px solid var(--line);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+#photoZoom canvas {
+  max-width: 100%;
+  max-height: 100%;
+}
+#visionPanel {
+  padding-top: 4px;
+}
+#visionPanel h3,
+#visionReview h3 {
+  font-size: 14px;
+}
+#photoContext {
+  min-height: 54px;
+  margin: 8px 0;
+  font-size: 13px;
+  padding: 8px 10px;
+}
+#visionRun {
+  gap: 6px;
+}
+#visionRun .primary {
+  flex: 1;
+  min-height: 36px;
+  font-size: 13px;
+}
+#cloudNotice,
+#visionStatus,
+#visionReview .sub {
+  font-size: 12px;
+  line-height: 1.45;
+  margin-top: 7px;
+}
+#visionStatus,
+.inkWarning {
+  background: #f0f5f6;
+  color: #354e60;
+  border-left: 2px solid #6f8b98;
+  padding: 7px 9px;
+}
+#visionStatus.error,
+.inkWarning {
+  background: #f8f3e8;
+  color: #664e22;
+  border-color: #b48a45;
+}
+#visionTabs {
+  display: flex;
+  margin: 10px 0 2px;
+  gap: 15px;
+  border-bottom: 1px solid var(--line);
+}
+#visionTabs button {
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  font-size: 13px;
+  padding: 0 4px;
+  color: #6c7680;
+}
+#visionTabs button.current {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+#visionReview .reviewHead {
+  margin: 14px 0 7px;
+}
+#visionReview .sub {
+  margin-bottom: 9px;
+}
+#uncertainCount {
+  font-size: 12px;
+  color: var(--gray);
+}
+#uncertainCount.hasIssues {
+  color: #775820;
+  background: #faf2dc;
+  padding: 4px 7px;
+}
+.inkRow,
+.wireRow {
+  padding: 7px 4px 6px 8px;
+  border-top: 1px solid var(--line);
+  border-left: 2px solid transparent;
+}
+.inkWarning {
+  font-size: 12px;
+  margin: 5px 0;
+  line-height: 1.45;
+}
+.inkRow.unclear,
+.wireRow.unclear {
+  border-left-color: #c49446;
+  background: #fffcf5;
+}
+.inkRow.readingNow {
+  border-left-color: #36597d;
+  background: #f2f6f9;
+}
+#visionReview .row {
+  gap: 5px;
+}
+#visionReview input,
+#visionReview select,
+#visionReview textarea {
+  padding: 7px 8px;
+  font-size: 13px;
+}
+#visionReview select {
+  padding-right: 21px;
+  background-position: right 3px center;
+}
+#visionReview button.icon {
+  min-height: 27px;
+  width: 23px;
+  flex: none;
+}
+#visionReview button:not(.icon) {
+  min-height: 25px;
+  font-size: 12px;
+  gap: 3px;
+  padding: 0 5px;
+}
+#visionReview .inkMain select {
+  max-width: 120px;
+}
+#visionReview .row + .row {
+  margin-top: 5px;
+}
+.inkActions {
+  flex-wrap: wrap;
+}
+.inkNotes {
+  margin-left: auto;
+  color: #566675;
+}
+.inkAlt {
+  background: #fff;
+  border: 1px solid #d6dfe4;
+  white-space: normal;
+  word-break: break-word;
+  text-align: left;
+}
+.inkConfirm {
+  color: #795619;
+}
+#visionReview textarea {
+  margin-top: 6px;
+}
+#dialog:has(.scanGrid) #photoTools {
+  margin: 0;
+  gap: 5px;
+}
+#photoTools > .row {
+  gap: 6px;
+}
+#photoTools > [data-act='iphone'] {
+  margin-right: auto;
+}
+#visionReview select {
+  min-width: 0;
+}
+#textReview .pair .link {
+  padding: 0 5px;
+}
+#dialog:has(.scanGrid) #scanTitle {
+  padding: 8px 10px;
+}
+@media (max-height: 810px) {
+  #dialog .scanGrid .scanLeft #photoBox.filled {
+    aspect-ratio: auto;
+    height: clamp(160px, calc(40vh - 62px), 270px);
+  }
+  #dialog .scanLeft #draftPreview {
+    aspect-ratio: auto;
+    height: clamp(146px, calc(36vh - 58px), 245px);
+  }
+}
+@media (max-width: 980px) {
+  #dialog.large .scanGrid {
+    gap: 15px;
+    grid-template-columns: minmax(0, 1.2fr) minmax(340px, 1fr);
+  }
+  #dialog.large .scanLeft #photoBox .row {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  #dialog .scanLeft #photoBox button {
+    font-size: 12px;
+    padding: 0 7px;
+  }
+}
+
+#visionTabs button {
+  height: 37px;
+  gap: 6px;
+}
+#visionTabs button svg {
+  width: 16px;
+}
+#visionOptions {
+  margin-top: 13px;
+}
+#visionOptions summary {
+  font-size: 13px;
+  cursor: pointer;
+}
+#visionHelp {
+  font-size: 13px;
+  line-height: 1.45;
+}
+#visionReview .inkNumber {
+  color: #657384;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  flex: none;
+  min-width: 15px;
+}
+#dialog .scanGrid .scanLeft {
+  gap: 7px;
+}
+#dialog .scanGrid.waitingPhoto .scanLeft #photoBox.filled {
+  height: clamp(258px, calc(94vh - 186px), 468px);
+  aspect-ratio: auto;
+}
+#dialog .scanGrid.waitingPhoto #photoBox img {
+  width: auto;
+  max-width: 100%;
+  max-height: 100%;
+}
+#dialog .scanGrid .scanLeft:has(#photoZoom:not([hidden])) #photoBox {
+  aspect-ratio: auto;
+  height: min(290px, calc(44vh - 113px));
+}
+#dialog .scanGrid .scanLeft:has(#photoZoom:not([hidden])) #draftPreview {
+  aspect-ratio: auto;
+  height: min(280px, calc(40vh - 113px));
+}
+#dialog .scanLeft #draftPreview > svg {
+  height: 100%;
+  width: 100%;
+}
+#dialog .scanGrid.waitingPhoto #visionOptions summary {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--ink);
+}
+#dialog .scanGrid.waitingPhoto #photoContext {
+  min-height: 78px;
+}
+#dialog .scanGrid .scanLeft:has(#photoBox.filled) #photoBox img {
+  flex: none;
+}
+@media (max-width: 980px) {
+  #visionReview .inkMain select {
+    max-width: 101px;
+  }
+}

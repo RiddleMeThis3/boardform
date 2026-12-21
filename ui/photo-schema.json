@@ -1,0 +1,110 @@
+{
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string"
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "shape": {
+            "type": "string",
+            "enum": [
+              "idea",
+              "process",
+              "decision",
+              "feedback",
+              "outcome",
+              "data",
+              "document",
+              "store",
+              "terminal",
+              "note",
+              "text"
+            ]
+          },
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "uncertain": {
+            "type": "boolean"
+          },
+          "alternatives": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "shape",
+          "x",
+          "y",
+          "notes",
+          "uncertain",
+          "alternatives"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "arrows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "integer"
+          },
+          "to": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "uncertain": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "label",
+          "uncertain"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "review": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "title",
+    "nodes",
+    "arrows",
+    "review"
+  ],
+  "additionalProperties": false
+}

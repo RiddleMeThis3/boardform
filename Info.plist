@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>Boardform</string>
+<key>CFBundleName</key><string>Boardform</string>
+<key>CFBundleDisplayName</key><string>Boardform</string>
+<key>CFBundleIdentifier</key><string>local.boardform.editor</string>
+<key>CFBundleIconFile</key><string>Boardform.icns</string>
+<key>CFBundleVersion</key><string>6</string>
+<key>CFBundleShortVersionString</key><string>2.0</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSCameraUsageDescription</key><string>Capture a whiteboard photo for your diagram. Photos are saved on this Mac.</string>
+<key>NSLocalNetworkUsageDescription</key><string>Receive a single whiteboard photo from your phone over your local Wi-Fi network when you request a QR code.</string></dict></plist>

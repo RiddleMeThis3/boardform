@@ -1,0 +1,457 @@
+/* Mac window, canvas and the shared agent review surface */
+:root {
+  --ink: #202933;
+  --blue: #263c50;
+  --gray: #61707d;
+  --line: #dce2e6;
+  --hover: #eef2f5;
+  --bar: 62px;
+  --shadow: 0 1px 2px #1f304308, 0 4px 12px #26374708;
+}
+#space {
+  background: #f7f8f9;
+}
+#view {
+  background-image: radial-gradient(circle, #d9dee3 0.78px, transparent 0.95px);
+}
+header#bar {
+  padding-right: 19px;
+  gap: 6px;
+}
+#bar button {
+  font-size: 13px;
+  min-height: 33px;
+  gap: 7px;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+#bar #brand {
+  font-size: 18px;
+  gap: 8px;
+  font-weight: 600;
+  letter-spacing: -0.55px;
+}
+#bar #brand svg {
+  width: 27px;
+  height: 27px;
+}
+#bar #docTitle {
+  font-size: 14px;
+  min-width: 48px;
+  flex-shrink: 1;
+}
+#bar .line,
+#bar .primary {
+  padding: 0 12px;
+}
+#bar .primary,
+#dialog .primary {
+  box-shadow: none;
+}
+#bar .vline {
+  height: 19px;
+  margin: 0 6px;
+}
+#bar #status {
+  font-size: 12px;
+  color: #607469;
+  gap: 4px;
+}
+#bar #status svg {
+  width: 15px;
+}
+#bar #askAgent {
+  border-color: #ced8df;
+}
+#bar button.sharing,
+button.sharing {
+  background: #e5f0e9;
+  color: #2e6249;
+  border-color: #aacbb7;
+}
+#bar #askAgent.sharing:after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #377651;
+}
+#tools {
+  padding: 4px;
+  gap: 2px;
+}
+#tools svg {
+  width: 18px;
+  height: 18px;
+}
+#tools [data-tool='shape'] svg + svg {
+  width: 12px;
+}
+#tools .vline {
+  height: 19px;
+}
+#tools .icon {
+  width: 34px;
+}
+#tools button {
+  font-size: 12.5px;
+  height: 34px;
+  min-height: 34px;
+}
+#tools button[data-act='tidy'],
+#tools button[data-act='guide'] {
+  padding: 0 9px;
+}
+#bottom .dimension {
+  font-size: 12px;
+}
+#bottom .float {
+  background: #fffffffa;
+}
+#inspector input:focus,
+#dialog textarea:focus,
+#dialog input:focus,
+#dialog select:focus {
+  border-color: #718aa0 !important;
+  box-shadow: 0 0 0 2px #526f8917;
+}
+button:focus-visible,
+summary:focus-visible {
+  outline: 2px solid #4d7092;
+  outline-offset: 1px;
+}
+#shade {
+  background: rgba(26, 40, 54, 0.23);
+}
+#dialog.large:has(.agentLayout) {
+  width: min(1100px, 96vw);
+  padding: 19px 22px 14px;
+}
+#dialog:has(.agentLayout) .head {
+  margin-bottom: 16px;
+}
+#dialog:has(.agentLayout) .actions {
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+  margin-top: 14px;
+}
+.agentLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.42fr) minmax(332px, 1fr);
+  gap: 23px;
+  align-items: stretch;
+}
+.agentLeft,
+.agentRight {
+  min-width: 0;
+  min-height: 0;
+}
+.agentLeft {
+  display: flex;
+  flex-direction: column;
+  background: #f4f6f8;
+  border: 1px solid #e3e8eb;
+  padding: 14px;
+  gap: 12px;
+  max-height: calc(94vh - 155px);
+}
+.agentLeft h3 {
+  font-size: 14px;
+  font-weight: 550;
+  letter-spacing: -0.15px;
+}
+.agentLeft .sub {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.agentRight {
+  max-height: min(535px, calc(94vh - 155px));
+  overflow: auto;
+  padding: 2px 5px 3px 0;
+}
+.agentHeading,
+.agentLeft > .pair:first-child {
+  min-height: 32px;
+}
+#agentPreview {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+#agentPreview svg {
+  width: 100%;
+  height: auto;
+  max-height: 100%;
+  background: #fff;
+  box-shadow: 0 1px 3px #25344210;
+  outline: 1px solid #dee4e8;
+}
+#compareAgent {
+  display: flex;
+  border: 1px solid #d5dde3;
+  background: #fff;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 4px;
+  flex: none;
+}
+#compareAgent button {
+  font-size: 12px;
+  min-height: 24px;
+  padding: 0 9px;
+}
+#compareAgent button.current {
+  background: #263c50;
+  color: white;
+}
+#providerChoice {
+  max-width: 182px;
+  font-size: 13px;
+  padding: 7px 25px 7px 9px;
+  background-position: right 5px center;
+}
+#agentPrivacy {
+  font-size: 12.5px;
+  margin: 10px 0;
+  line-height: 1.45;
+}
+#agentPrompt {
+  font-size: 14px;
+  min-height: 102px;
+  padding: 11px;
+  line-height: 1.5;
+}
+.sendRow {
+  margin: 10px 0 18px;
+}
+#agentHint {
+  color: #865126;
+  background: #fff7e9;
+  padding: 9px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+#agentLog > div:not(.miniLabel),
+.suggestion {
+  font-size: 13px;
+  line-height: 1.45;
+  padding: 8px 1px;
+  border-bottom: 1px solid #ebeff1;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.suggestion {
+  font-weight: 400;
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 30px;
+  border-radius: 0;
+  color: #374e60;
+}
+.miniLabel {
+  font-weight: 600;
+  letter-spacing: 0.75px;
+  text-transform: uppercase;
+  font-size: 10.5px;
+  color: #637583;
+  margin-bottom: 4px;
+}
+#agentSummary {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  margin: 9px 0 20px;
+  font-size: 14px;
+}
+#agentLog,
+#agentSummary,
+.command code {
+  -webkit-user-select: text;
+  user-select: text;
+}
+#agentFoot {
+  font-size: 12.5px;
+}
+#mcpSetup {
+  margin: 15px 0 4px;
+}
+#mcpSetup .sub {
+  margin: 9px 0;
+  font-size: 12px;
+}
+.command label {
+  font-size: 12px;
+  font-weight: 500;
+}
+.command code {
+  display: block;
+  background: #f3f5f7;
+  border: 1px solid #e2e6ea;
+  padding: 7px;
+  font:
+    11px/1.45 Menlo,
+    monospace;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  margin: 4px 0 8px;
+}
+#agentProviderRow {
+  margin: 10px 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+.mcpPhotoRow {
+  border-top: 1px solid var(--line);
+  padding: 5px 0;
+  margin: 10px 0;
+}
+.mcpPhotoRow .link {
+  font-size: 12px;
+  padding: 0 5px;
+}
+.mcpPhotoRow .sub {
+  font-size: 11.5px;
+}
+@media (max-width: 1120px) {
+  #bar .textCollapse {
+    display: none;
+  }
+  #bar #status span {
+    display: none;
+  }
+  #bar button,
+  #bar .line {
+    padding: 0 9px;
+  }
+}
+@media (max-width: 970px) {
+  #bar #brand span {
+    display: none;
+  }
+  #bar #brand {
+    padding: 0;
+  }
+  #bar #status {
+    display: none;
+  }
+  #tools button[data-act='tidy'],
+  #tools button[data-act='guide'] {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (max-height: 720px) {
+  #tools {
+    top: 10px;
+  }
+  #bottom {
+    bottom: 10px;
+  }
+}
+
+#agentTabs {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+#agentTabs button {
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--gray);
+  font-size: 13px;
+  padding: 0 1px;
+  min-height: 33px;
+}
+#agentTabs button.current {
+  border-color: var(--blue);
+  color: var(--ink);
+  font-weight: 600;
+}
+.agentHeading {
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--line);
+  gap: 6px;
+}
+.agentHeading #providerChoice {
+  font-size: 12px;
+  width: auto;
+  max-width: min(160px, 41%);
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.command button.link {
+  min-height: 24px;
+  font-size: 12px;
+  padding: 0 6px;
+}
+.command button svg {
+  width: 14px;
+}
+.command code {
+  line-height: 1.55;
+}
+#agentProviderRow {
+  margin-bottom: 0;
+}
+#agentProviderRow #providerChoice {
+  max-width: 154px;
+}
+#agentComposer #includePrevious {
+  font-size: 12px;
+  margin: 10px 0;
+}
+#agentTarget {
+  font-size: 12px;
+}
+#agentLog {
+  padding-bottom: 4px;
+}
+#mcpSetup h3 {
+  font-size: 14px;
+}
+.agentRight button.sharing {
+  background: #edf6f1;
+}
+#visionOptions {
+  margin-top: 10px;
+}
+#toast {
+  bottom: 68px;
+  font-size: 13px;
+  font-weight: 450;
+  border-radius: 4px;
+}
+@media (max-height: 710px) {
+  #dialog.large .scanGrid.waitingPhoto #photoContext {
+    min-height: 51px;
+  }
+  .waitingPhoto #visionHelp {
+    display: none;
+  }
+  #agentPrompt {
+    height: 85px;
+    min-height: 85px;
+  }
+  #agentIdeas .suggestion {
+    padding: 6px 0;
+    line-height: 1.35;
+  }
+}
+@media (max-width: 980px) {
+  #bar #agentSharing {
+    display: none;
+  }
+  .agentLayout {
+    gap: 14px;
+  }
+}
+
+@media (max-height: 685px) {
+  #agentIdeas .suggestion:last-child {
+    display: none;
+  }
+}
