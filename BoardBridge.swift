@@ -27,8 +27,8 @@ final class BoardBridge {
     var body = encode(["error": "Boardform could not process the request."])
   }
   @MainActor func open(_ view: WKWebView) throws {
-    if port != nil { return }
     web = view
+    if port != nil { return }
     var ctx = CFMessagePortContext(
       version: 0, info: Unmanaged.passUnretained(self).toOpaque(),
       retain: nil, release: nil, copyDescription: nil)
@@ -46,9 +46,16 @@ final class BoardBridge {
     CFMessagePortSetDispatchQueue(local, queue)
   }
   @MainActor func close() {
-    if let port { CFMessagePortInvalidate(port) }
-    port = nil
+    // Revoke access immediately. A scan-only transcription ends sharing from
+    // inside the callback, before the port has sent its success reply. Queue
+    // teardown behind that callback and skip it if another share has opened.
     web = nil
+    let teardown = { @MainActor [weak self] in
+      guard let self, self.web == nil, let port = self.port else { return }
+      CFMessagePortInvalidate(port)
+      self.port = nil
+    }
+    queue.async { DispatchQueue.main.async { teardown() } }
   }
   private func request(_ data: Data) -> Data {
     guard data.count < 1_000_000, let text = String(data: data, encoding: .utf8) else {
@@ -192,7 +199,7 @@ final class BoardBridge {
           let requested = params["protocolVersion"] as? String ?? ""
           reply([
             "protocolVersion": versions.contains(requested) ? requested : versions[0],
-            "serverInfo": ["name": "boardform", "version": "2.0.0"],
+            "serverInfo": ["name": "boardform", "version": "2.0.1"],
             "capabilities": ["tools": ["listChanged": false]],
           ])
         case "ping": reply([:])

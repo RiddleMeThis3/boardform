@@ -57,6 +57,12 @@ try:
             'uncertain':False,'alternatives':[],'x':500,'y':500}],'arrows':[],'review':[]}
     assert call('board_transcribe',{'scanID':'outdated','graph':graph})['isError']
     assert value(call('board_transcribe',{'scanID':value(photo)['scanID'],'graph':graph}))['status']=='Scan in review'
+    wait_for('board_status',lambda s:s['photoShared'] and not s['boardShared'])
+    assert call('board_read')['isError']
+    scan=value(call('board_photo'))['scanID']
+    receipt=call('board_transcribe',{'scanID':scan,'graph':graph})
+    assert value(receipt)['status']=='Scan in review'
+    assert call('board_photo')['isError']
     assert app.wait(timeout=15)==0
     assert call('board_read')['isError']
     print('MCP integration passed')

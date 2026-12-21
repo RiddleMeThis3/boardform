@@ -478,5 +478,12 @@ expect(!agentState.scan && scan.graph.nodes[0].label === 'Test page', 'One-shot 
 closeModal();
 await useBoard(sample());
 expect(!agentState.board, 'Switching boards ends sharing');
-
+// A scan-only share must send the receipt before its final port closes.
+startScan();
+await scanPhoto('data:image/jpeg;base64,' + image);
+await shareAgent('photo');
+await waitUntil(() => !!scan.graph, 'Waiting for a photo-only agent');
+expect(!agentState.scan && !agentState.board, 'Scan-only access ends on submission');
+closeModal();
+await new Promise((ok) => setTimeout(ok, 500));
 return 'Checks passed';
