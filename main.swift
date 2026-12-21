@@ -483,12 +483,14 @@ final class BoardApp: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWit
             boardBridge.close()
           }
           replyHandler(true, nil)
-        case "analyzePhoto", "agentEdit":
+        case "analyzePhoto", "checkPhoto", "agentEdit":
           guard UUID(uuidString: id) != nil, let provider = d["provider"] as? String,
             ["codex", "claude"].contains(provider)
           else { throw BoardError.problem("Invalid agent request.") }
           var photo: Data?
-          if op == "analyzePhoto" {
+          let check = op == "checkPhoto"
+          if check && provider != "codex" { throw BoardError.problem("Choose Codex for close-ups.") }
+          if op != "agentEdit" {
             guard let image = d["data"] as? String, let bytes = Data(base64Encoded: image) else {
               throw BoardError.problem("Invalid photo request.")
             }
@@ -498,7 +500,7 @@ final class BoardApp: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWit
           guard context.utf8.count <= 700000 else {
             throw BoardError.problem("This board is too large to send. Work in a smaller section.")
           }
-          replyHandler(try await reader.run(provider, photo: photo, context: context, id: id), nil)
+          replyHandler(try await reader.run(provider, photo: photo, context: context, id: id, check: check), nil)
         case "stopAnalysis":
           reader.stop(id: id)
           replyHandler(true, nil)

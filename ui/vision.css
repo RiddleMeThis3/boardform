@@ -326,3 +326,36 @@
 #overviewHint {
   line-height: 1.4;
 }
+
+#zoomOption,
+#checkReport {
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 8px 0 12px;
+}
+#checkActions button {
+  margin-top: 6px;
+}
+#checkReport {
+  background: #f0f5f6;
+  color: #354e60;
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+}
+#checkReport summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#checkReport .checkInk,
+#checkReport div {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+#checkReport canvas {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+#checkReport .checkInk summary {
+  font-weight: 500;
+}

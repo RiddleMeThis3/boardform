@@ -43,6 +43,16 @@ Photos arrive in review so you can confirm the transcription before creating a b
 5. **Automatic** uses a system overview for architecture, named groups and dense scans. Short flows keep their sequence. You can also choose **System overview**, **Tidy flow**, **Follow photo positions** or **Shapes only** without sending the image again. Check **Diagram preview**, then choose **Create diagram**. A saved source opens with **Create new copy** so the existing board stays intact. The source review preserves the analysis as it was when you created the board. Later edits on the canvas belong to the drawing.
 6. Drag shapes to rearrange them. Click one to edit its label, type, variation, optional line icon, size or bullet points. Hover to read the notes. Drag from a blue dot to another shape to connect them. Click an arrow to change its direction, endpoints, label, path or dash pattern. Undo works with ⌘Z.
 
+### Double-check uncertain labels and arrows
+
+**Analyze with Codex** automatically makes one additional request if the first reading flags a name or connection. Uncheck **Double-check uncertain labels and arrows** to skip it. The extra request uses your Codex allowance. Claude Code, local text, opening a saved source and receiving an MCP transcription never start this pass automatically.
+
+Boardform takes up to 12 close-ups from the current photo, respecting your crop and rotation. Nearby readings share a view. For arrows it samples the span between the estimated endpoints and includes the full working image to follow bends and crossings. The second pass includes your context, a key of shape IDs, sections, positions and surrounding names, and the flagged connections. Boardform leaves disputed names and their suggested alternatives out of this key so Codex reads them independently. It leaves your notes and the rest of your library out of the request.
+
+Expand **Codex cleared…** in review, then open a reading to inspect its close-up and the reason for the decision. Codex may confirm a reading without changing the text. A correction needs a relevant close-up, a clear result and a visual explanation. This does not guarantee accuracy. Unresolved items stay flagged. If Codex offers a different spelling but cannot confirm it, choose **Close-up** beside the label to accept that alternative. A missing or confidently misread shape can still need manual correction.
+
+Use **Undo close-up changes** to revert the last successful pass in this review. If the check fails or you choose **Stop**, you can still edit and save the first reading. **Recheck flagged readings with Codex** runs just the close-up pass, including on saved source photos with a transcription. It skips labels and arrows you edited in the current review. Confirm your edits before saving. The saved board retains the updated readings and flags. The evidence panel and its undo history last only for this scan.
+
 ### System overview
 
 The agent keeps major components as shapes and groups minor details, examples and action lists into notes. During review, click the section name or **Section** under a component to move it. Enter a shared name to group components, or clear the field to remove the grouping. A section with one member becomes a note. Use the minus sign on a section to collapse it on the canvas.
@@ -51,7 +61,7 @@ Boardform compares column layouts in photo order, checks label size and searches
 
 ### Photo privacy
 
-Direct photo analysis starts only when you choose **Analyze** or **Analyze again**. Boardform uses the same provider you selected for diagram editing. To work with an external MCP client instead, use the separate sharing control described above.
+Direct photo analysis starts when you choose **Analyze**, **Analyze again** or **Recheck flagged readings with Codex**. Boardform uses the same provider you selected for diagram editing. To work with an external MCP client instead, use the separate sharing control described above.
 
 The request includes the working image, optional context and instructions to produce an editable diagram. Wide or tall images with an aspect ratio of at least 1.32 and a long edge of at least 1,200 pixels also include two overlapping close-ups. Boardform removes EXIF and IPTC headers from the request images. Everything visible in the selected photo, including the background, may be read. Crop sensitive material first or use **Local text**. Boardform removes its temporary request files when the analysis finishes. **Stop** cancels the local process. It cannot recall content already transmitted or reverse usage.
 
@@ -182,6 +192,7 @@ The build script also accepts a destination ending in .app. It signs the applica
 - ui/agent.js manages sharing and review. ui/operations.js validates edits on a copy. ui/edit-schema.json defines the edit language.
 - ui/overview.js groups system components, compares layout options and assigns connector ports.
 - ui/vision.js, ui/vision.css and ui/photo-schema.json define the structured photo review, close-ups, corrections and diagram conversion.
+- ui/recheck.js plans close-ups, validates targeted corrections against ui/check-schema.json and manages close-up review and undo. AgentRunner.swift crops the working image and invokes the selected client.
 - ui/clipboard.js handles selection copies, nested groups and internal links.
 - ui/model.js defines the board data, standardized types and layout.
 - ui/styles.js defines the palette, saved styles, inheritance and upgrades for older boards.

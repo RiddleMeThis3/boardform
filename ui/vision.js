@@ -138,9 +138,11 @@ function photoPanel() {
   <summary>Read the handwriting</summary>
   <p class="sub" id="visionHelp">Read labels, shapes, arrows and bullet points together. Add any names or terms that are hard to make out.</p>
   <textarea id="photoContext" rows="2" maxlength="2100" aria-label="Photo context" placeholder="Optional context, e.g. “The initials are CRM. The team is Acme.”">${esc(scan.reference ? b.photoContext || '' : '')}</textarea>
-  <div class="row" id="visionRun">${act('analyzePhoto', 'Analyze photo with AI', 'Sparkles', 'primary') + act('stopVision', 'Stop', null, 'line', 'hidden')}</div>
+  <label id="zoomOption" class="check"><input type="checkbox" id="zoomCheck" checked><span>Double-check uncertain labels and arrows<br><span class="sub">One extra Codex request only when needed</span></span></label>
+  <div class="row" id="visionRun">${act('analyzePhoto', 'Analyze photo with AI', 'Sparkles', 'primary')}</div>
   <p class="sub" id="cloudNotice"></p>
   </details>
+  <div id="checkActions">${act('stopVision', 'Stop', null, 'line', 'hidden') + act('recheckPhoto', 'Recheck flagged readings with Codex', 'Sparkles', 'link', 'hidden')}</div>
   <div class="pair mcpPhotoRow">${act('agentPhoto', 'Share scan via MCP', 'Link2', 'link')}<span class="sub">Local clients · 30 min</span></div>
   <div id="visionStatus" role="status" hidden></div>
   </div>
@@ -184,11 +186,19 @@ function syncVision() {
   run.innerHTML =
     ic('Sparkles') +
     (busy ? 'Reading handwriting…' : scan.graph ? 'Analyze again' : 'Analyze with ' + providers[provider]);
-  $('#visionRun [data-act="stopVision"]').hidden = !busy;
+  run.hidden = !!scan.checking;
+  $('#zoomOption').hidden = provider !== 'codex';
+  $('#zoomCheck').disabled = busy;
+  $('#checkActions [data-act="stopVision"]').hidden = !busy;
+  const recheck = $('#checkActions [data-act="recheckPhoto"]');
+  const targets = mode && checkTargets(scan.graph, scan.edited);
+  recheck.hidden = !mode || busy || provider !== 'codex' ||
+    !(targets.labels.length || targets.arrows.length);
+  recheck.disabled = !!scan.cropping || !agentInfo.codex || !native;
   $('#photoContext').disabled = busy;
   $('#providerChoice').disabled = busy;
   $('#cloudNotice').textContent = agentInfo[provider]
-    ? 'Sends the photo, close-ups and context to ' +
+    ? 'Sends the photo, close-ups, context and any readings to check to ' +
       (provider === 'codex' ? 'OpenAI' : 'Anthropic') +
       ' using your ' +
       providers[provider] +
@@ -225,6 +235,7 @@ function closeReading() {
   if (!scan?.req) return;
   const id = scan.req;
   scan.req = null;
+  scan.checking = false;
   if (native) bridge('stopAnalysis', { id }).catch(() => {});
 }
 function resetReading() {
@@ -233,6 +244,7 @@ function resetReading() {
     mode: 'text',
     graph: null,
     previousGraph: null,
+    check: null,
     onlyUnclear: false,
     graphLayout: null,
     visionMessage: '',
@@ -291,12 +303,19 @@ function graphRows() {
   const g = scan.graph;
   if (!g) return;
   const grouped = useOverview(g, 'auto');
+  function alternatives(t) {
+    if (!t.uncertain) return '';
+    const word = checkAlternative(t);
+    const suggestion = word ? act('inkSuggestion:' + t.id, 'Close-up · ' + esc(word), null, 'inkAlt') : '';
+    return suggestion + t.alternatives.map((s, i) =>
+      s === word ? '' : act('inkAlt:' + t.id + '-' + i, esc(s), null, 'inkAlt')).join('');
+  }
   const shapeRow = (t) => `<div data-ink="${t.id}" class="inkRow ${t.uncertain ? 'unclear' : ''}">
   <div class="row inkMain"><span class="inkNumber">${t.id}</span><input value="${esc(t.label)}" data-ink-key="label" maxlength="180" placeholder="Unreadable" aria-label="Shape ${t.id} label">
   <select data-ink-key="shape" aria-label="Shape ${t.id} type">${roleKeys.map((k) => opt(k, roles[k].label, t.shape)).join('')}</select>
   ${btn('inkRemove:' + t.id, 'X', 'Remove shape and its links', '', 14)}</div>
   <div class="row inkActions">${t.uncertain ? act('inkConfirm:' + t.id, 'Confirm', 'Check', 'inkConfirm') : ''}
-  ${t.uncertain ? t.alternatives.map((word, i) => act('inkAlt:' + t.id + '-' + i, esc(word), null, 'inkAlt')).join('') : ''}
+  ${alternatives(t)}
   ${grouped ?
     act('inkGroup:' + t.id, esc(t.section || 'Section'), null, 'inkSection') : ''}
   ${act('inkNotes:' + t.id, t.notes.length ? t.notes.length + ' notes' : 'Add note', null, 'inkNotes')}</div>
@@ -312,12 +331,13 @@ function graphRows() {
  ${select(e, 'from', i)}${btn('inkReverse:' + i, 'ArrowLeftRight', 'Reverse arrow', '', 15)}${select(e, 'to', i)}${btn('inkCut:' + i, 'X', 'Remove arrow', '', 14)}</div>
  <div class="row"><input data-arrow-key="label" maxlength="80" value="${esc(e.label)}" aria-label="Arrow ${i + 1} label" placeholder="Optional arrow label">
  ${e.uncertain ? act('inkCheck:' + i, 'Confirm direction', 'Check', 'inkConfirm') : ''}</div></div>`;
+  const warnings = g.review.map((s) => '<div class="inkWarning">' + esc(s) + '</div>').join('');
   $('#visionReview').innerHTML =
-    `<div class="pair reviewHead"><h3>${g.nodes.length} shapes</h3><button type="button" class="line" id="uncertainCount" data-act="inkFilter"></button></div>
+    checkReport() + `<div class="pair reviewHead"><h3>${g.nodes.length} shapes</h3><button type="button" class="line" id="uncertainCount" data-act="inkFilter"></button></div>
  <datalist id="inkSections">${[...new Set(g.nodes.map(t => t.section).filter(Boolean))].map(name => '<option value="' + esc(name) + '"></option>').join('')}</datalist>
  <p class="sub">Click a label to see the handwriting. Check the highlighted readings and arrow directions before saving.</p>
  ${scan.previousGraph ? act('undoVision', 'Restore previous AI draft', 'Undo2', 'link') : ''}
- ${g.review.map((s) => '<div class="inkWarning">' + esc(s) + '</div>').join('')}
+ ${scan.check && warnings ? '<details><summary>First-pass notes</summary>' + warnings + '</details>' : warnings}
  ${g.nodes.map(shapeRow).join('')}
  ${act('inkAdd', 'Add shape', 'Plus', 'link')}
  <div class="pair reviewHead"><h3>${g.arrows.length} connections</h3>${act('inkConnect', 'Add arrow', 'Plus', 'link', g.nodes.length < 2 ? 'disabled' : '')}</div>
@@ -342,6 +362,7 @@ function setupVision() {
     const el = e.target.closest('[data-ink]');
     if (el) showInk(+el.dataset.ink);
   }
+  list.addEventListener('toggle', showEvidence, true);
   list.addEventListener('focusin', inspect);
   list.addEventListener('click', inspect);
   list.addEventListener('input', (e) => {
@@ -360,9 +381,11 @@ function setupVision() {
         n.section = cleanInk(t.value, 80);
         t.closest('[data-ink]').querySelector('.inkSection').textContent = n.section || 'Section';
       } else n[t.dataset.inkKey] = t.value;
-      if (t.dataset.inkKey === 'label')
+      if (t.dataset.inkKey === 'label') {
+        scan.edited.add(n);
         for (let option of $$('[data-arrow-key] option'))
           if (+option.value === id) option.textContent = id + ' · ' + (t.value || 'Unreadable');
+      }
     } else if (t.dataset.arrowKey) {
       const a = g.arrows[+t.closest('[data-wire]').dataset.wire],
         k = t.dataset.arrowKey;
@@ -370,6 +393,7 @@ function setupVision() {
         t.value = String(a[k]);
         return toast('Choose two different shapes.');
       }
+      scan.edited.add(a);
       a[k] = k === 'label' ? t.value : +t.value;
     }
     updateDraft();
@@ -406,6 +430,11 @@ function inkAction(a, v) {
       if (!t.hidden) t.focus();
       return;
     }
+    case 'inkSuggestion':
+      if (!n?.uncertain || !checkAlternative(n)) return;
+      n.label = checkAlternative(n);
+      n.uncertain = false;
+      break;
     case 'inkAlt':
       n.label = n.alternatives[k];
       n.uncertain = false;
@@ -418,6 +447,7 @@ function inkAction(a, v) {
       g.arrows.splice(id, 1);
       break;
     case 'inkReverse':
+      scan.edited.add(e);
       [e.from, e.to] = [e.to, e.from];
       e.uncertain = false;
       break;
@@ -437,14 +467,17 @@ function inkAction(a, v) {
         notes: [],
         alternatives: [],
       });
+      scan.edited.add(g.nodes.at(-1));
       displayGraph();
       $('[data-ink="' + fresh + '"] input').focus();
       return;
     }
     case 'inkConnect':
       if (g.arrows.length >= 350) return toast('This draft already has 350 arrows.');
-      if (g.nodes.length >= 2)
+      if (g.nodes.length >= 2) {
         g.arrows.push({ from: g.nodes[0].id, to: g.nodes[1].id, label: '', uncertain: true });
+        scan.edited.add(g.arrows.at(-1));
+      }
       break;
     default:
       return;
@@ -458,6 +491,7 @@ async function analyzePhoto() {
   const ref = scan,
     id = uid(),
     pic = scan.photo,
+    automatic = provider === 'codex' && $('#zoomCheck').checked,
     context = $('#photoContext').value.trim();
   scan.mode = 'ai';
   scan.req = id;
@@ -475,6 +509,11 @@ async function analyzePhoto() {
       throw Error('The AI response was incomplete. Try again or use Local text.');
     }
     reviewReading(proposal, context);
+    const targets = checkTargets(scan.graph);
+    if (automatic && (targets.labels.length || targets.arrows.length)) {
+      scan.req = null;
+      await recheckPhoto();
+    }
   } catch (error) {
     if (scan === ref && scan.req === id && modal === 'scan') {
       scan.visionError = true;
@@ -492,7 +531,9 @@ async function analyzePhoto() {
 
 function reviewReading(proposal, context) {
   const graph = readGraph(proposal);
-  if (scan.graph) scan.previousGraph = { graph: scan.graph, title: scan.title, context: scan.context };
+  if (scan.graph)
+    scan.previousGraph = { graph: scan.graph, title: scan.title, context: scan.context, check: scan.check };
+  scan.check = null;
   scan.graph = graph;
   scan.onlyUnclear = false;
   scan.mode = 'ai';

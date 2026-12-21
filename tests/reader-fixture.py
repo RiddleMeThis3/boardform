@@ -44,9 +44,47 @@ if 'operations' in schema['properties']:
     sys.exit()
 assert 'Noisy OCR draft' not in prompt
 assert 'Fixture vocabulary' in prompt and 'Fixture vocabulary' not in ' '.join(args)
-assert len(pictures)==3
 for data in pictures:
     assert data[:2]==b'\xff\xd8' and b'Exif\x00\x00' not in data
+if 'labels' in schema['properties']:
+    assert not claude
+    plan=json.loads(prompt.splitlines()[-1])
+    assert 'Fixture vocabulary' in plan['context']
+    assert 1 < len(pictures)==len(plan['views'])+1 <= 13
+    assert all('notes' not in n for n in plan['nodes'])
+    assert {n['id'] for n in plan['labels']}=={2,4}
+    assert 'Assess?' not in prompt and 'Access?' not in prompt
+    assert all(set(n)=={'id','images'} for n in plan['labels'])
+    assert plan['nodes'][0]['label']=='Review' and plan['nodes'][1]['label']==''
+    assert [a['id'] for a in plan['arrows']]==[3]
+    for i,view in enumerate(plan['views'],2):
+        assert view['image']==i
+        for axis,size in [('x','w'),('y','h')]:
+            assert 0<=view[axis]<view[axis]+view[size]<=1000
+        jpeg=pictures[i-1]
+        sof=jpeg.index(b'\xff\xc0')
+        width=int.from_bytes(jpeg[sof+7:sof+9],'big')
+        height=int.from_bytes(jpeg[sof+5:sof+7],'big')
+        assert 0<min(width,height)<=max(width,height)<=1440
+        assert abs(width/height-2*view['w']/view['h'])<.05
+    if 'ZOOM_FAILURE' in prompt:
+        sys.exit(1)
+    if 'ZOOM_DELAY' in prompt:
+        time.sleep(8)
+    result={'labels':[],'arrows':[]}
+    for kind in result:
+        for item in plan[kind]:
+            row={'id':item['id'],'image':item['images'][0],'evidence':'Visible <ink>',
+                 'clear':'ZOOM_RESOLVE' in prompt}
+            if kind=='labels':
+                row['label']='Assess' if item['id']==2 else 'Evidence'
+            else:
+                row.update({'from':2,'to':4,'label':'No'})
+            assert set(row)==set(schema['properties'][kind]['items']['required'])
+            result[kind].append(row)
+    respond(result)
+    sys.exit()
+assert len(pictures)==3
 if 'SIMULATE_FAILURE' in prompt:
  print('rate limit',file=sys.stderr)
  sys.exit(1)
@@ -54,6 +92,10 @@ if 'SIMULATE_DELAY' in prompt:time.sleep(10)
 def shape(i,label,x,y,role):
  return {'id':i,'section':'','label':label,'shape':role,'x':x,'y':y,'notes':['Read the top line'] if i==2 else [],'uncertain':i==2,'alternatives':['Access?'] if i==2 else []}
 result={'kind':'diagram','title':'Handwriting sample','nodes':[shape(1,'Review',135,410,'process'),shape(2,'Assess?',475,410,'decision'),shape(3,'Review',851,410,'process'),shape(4,'',475,800,'document')],'arrows':[{'from':1,'to':2,'label':'','uncertain':False},{'from':2,'to':3,'label':'Yes','uncertain':False},{'from':4,'to':2,'label':'No','uncertain':True}],'review':['Check the bottom label.']}
+if 'NO_FLAGS' in prompt:
+    result['nodes'][-1]['label']='Name'
+    for item in result['nodes']+result['arrows']:
+        item['uncertain']=False
 assert set(result)==set(schema['required'])
 for key in ('nodes','arrows'):
  for row in result[key]:assert set(row)==set(schema['properties'][key]['items']['required'])

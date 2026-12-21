@@ -328,6 +328,8 @@ expect(
   $('#photoZoom canvas') && $('#uncertainCount').textContent === '3 to check',
   'Uncertain handwriting with crop',
 );
+expect(scan.check?.entries.length === 0 && !scan.visionError,
+  'Inconclusive close-ups keep all flags. ' + scan.visionMessage);
 // Drive the same controls used to repair a missed word and an arrow.
 await scanAction('inkAdd');
 const extraInk = scan.graph.nodes.at(-1).id;
@@ -491,6 +493,7 @@ startScan();
 await scanPhoto(wide.toDataURL('image/jpeg'));
 $('#photoContext').value = 'Fixture vocabulary';
 await scanAction('analyzePhoto');
+expect(!scan.check && $('#zoomOption').hidden, 'Claude scans never request Codex close-ups');
 expect(aiActive(), 'Claude Code image blocks ' + scan.visionMessage);
 closeModal();
 provider = 'codex';

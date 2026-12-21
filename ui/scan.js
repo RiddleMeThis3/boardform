@@ -245,6 +245,7 @@ function startScan(reference = false) {
   discardTransfer();
   stopCamera();
   scan = {
+    edited: new WeakSet(),
     mode: reference && native ? 'ai' : 'text',
     version: ++scanVersion,
     photo: reference ? b.photo : '',
@@ -605,6 +606,10 @@ async function scanAction(a, v) {
     switch (a) {
       case 'analyzePhoto':
         return analyzePhoto();
+      case 'recheckPhoto':
+        return recheckPhoto();
+      case 'undoCheck':
+        return undoCheck();
       case 'stopVision':
         closeReading();
         scan.visionError = false;
@@ -624,7 +629,10 @@ async function scanAction(a, v) {
         if (!scan.items.length && scan.layout === 'photo') $('#arrange').value = 'flow';
         return updateDraft();
       case 'undoVision':
-        if (scan.previousGraph) {
+        if (scan.previousGraph && !scan.req) {
+          scan.check = scan.previousGraph.check;
+          scan.visionMessage = '';
+          scan.visionError = false;
           scan.graph = scan.previousGraph.graph;
           $('#scanTitle').value = scan.previousGraph.title;
           scan.context = scan.previousGraph.context;
