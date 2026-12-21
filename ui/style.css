@@ -738,7 +738,6 @@ kbd {
     padding: 0 12px !important;
   }
   #brand span,
-  #status,
   #bottom .dimension,
   #bar .textCollapse {
     display: none;

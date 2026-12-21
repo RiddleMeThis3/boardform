@@ -154,7 +154,10 @@ function draft(title, text, observations = [], layout = 'flow', profile = null) 
       a.scale = clamp(scale, 0.27, 0.96);
       keep(a, out);
     }
-  } else tidy(out);
+  } else {
+    if (layout === 'none') out.edges = [];
+    tidy(out, true);
+  }
   out.description = text;
   return out;
 }
@@ -325,10 +328,6 @@ function updateDraft() {
     : aiActive()
       ? graphDraft(scan.graph, scan.title, scan.layout, style)
       : draft(scan.title, scan.outline, scan.items, scan.layout, style);
-  if (scan.layout === 'none') {
-    out.edges = [];
-    tidy(out);
-  }
   scan.result = out;
   $('#draftPreview').innerHTML = out.nodes.length
     ? svgDoc(out)
@@ -365,10 +364,13 @@ function showPhoto() {
   box.onpointerdown = null;
   box.onpointermove = null;
   box.onpointerup = null;
+  box.onpointercancel = null;
   if (scan.camera) {
-    box.innerHTML = '<video autoplay muted playsinline></video>';
-    box.querySelector('video').srcObject = stream;
-    tools.innerHTML = act('cancelCam', 'Cancel') + act('snap', 'Take photo', 'Camera', 'primary');
+    box.innerHTML = '<video id="cameraPreview" autoplay muted playsinline></video>';
+    tools.innerHTML = act('cancelCam', 'Cancel') + act('snap', 'Take photo', 'Camera', 'primary', 'disabled');
+    const video = $('#cameraPreview'), shutter = tools.querySelector('[data-act=snap]');
+    video.onloadeddata = () => { shutter.disabled = !video.videoWidth; };
+    video.srcObject = stream;
   } else if (scan.photo) {
     box.className = 'filled';
     box.innerHTML =
@@ -505,21 +507,21 @@ function cropPhoto() {
   $('#photoZoom').hidden = true;
   let box = $('#photoBox'),
     img = box.querySelector('img'),
-    r = img.getBoundingClientRect(),
-    sel = document.createElement('div'),
-    f = img.naturalWidth / r.width;
+    sel = document.createElement('div');
   sel.id = 'cropRect';
   box.appendChild(sel);
   box.classList.add('cropping');
   $('#photoTools').innerHTML =
     '<span class="sub">Drag across the area to keep</span>' + act('stopCrop', 'Cancel', null, 'line');
-  let origin, region;
+  let origin, region, r;
   function point(e) {
     return [clamp(e.clientX - r.left, 0, r.width), clamp(e.clientY - r.top, 0, r.height)];
   }
   box.onpointerdown = (e) => {
+    r = img.getBoundingClientRect();
+    region = null;
     origin = point(e);
-    box.setPointerCapture(e.pointerId);
+    if (e.isTrusted) box.setPointerCapture(e.pointerId);
   };
   box.onpointermove = (e) => {
     if (!origin) return;
@@ -538,9 +540,15 @@ function cropPhoto() {
       height: region.h + 'px',
     });
   };
+  box.onpointercancel = () => {
+    showPhoto();
+    updateDraft();
+  };
   box.onpointerup = () => {
+    if (!origin) return;
     origin = null;
     if (region && region.w > 20 && region.h > 20) {
+      const f = img.naturalWidth / r.width;
       for (let k in region) region[k] = Math.round(region[k] * f);
       scanPhoto(imagePart(img, region, false), false, true);
     } else {
@@ -639,8 +647,8 @@ async function scanAction(a, v) {
         showPhoto();
         return updateDraft();
       case 'snap': {
-        let cam = $('#photoBox video');
-        if (!cam.videoWidth) return;
+        let cam = $('#cameraPreview');
+        if (!cam?.videoWidth) return;
         return await scanPhoto(imagePart(cam, { x: 0, y: 0, w: cam.videoWidth, h: cam.videoHeight }, false));
       }
       case 'detected':

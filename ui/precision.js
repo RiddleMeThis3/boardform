@@ -1,5 +1,5 @@
 'use strict';
-let aids = { snap: true, guides: true, measure: true, rulers: false, inches: false };
+let aids = { snap: true, guides: true, measure: true, rulers: false, inches: false, grid: true };
 const dim = (value) =>
   +(value / (aids.inches ? 15 : 1)).toFixed(aids.inches ? 2 : 1) + (aids.inches ? '″' : '');
 function precisionMenu(el) {

@@ -20,3 +20,20 @@ for test in editor reopen; do
   grep -q "$test passed" "$tmp/$test.log"
 done
 test -s "$tmp/editor/Size check.pdf"
+for test in controls workflows; do
+  for size in regular compact; do
+    folder="$tmp/$test-$size"
+    mkdir "$folder"
+    cat tests/interaction.js "tests/$test.js" > "$folder/qa.js"
+    compact=0
+    if [[ "$size" == compact ]]; then compact=1; fi
+    BOARD_TEST_COMPACT="$compact" BOARD_DIR="$folder" "$tmp/Test.app/Contents/MacOS/Boardform" | tee "$folder/log"
+    grep -q "$test passed" "$folder/log"
+    if [[ "$test" == workflows ]]; then
+      for ext in json svg pdf png; do test -s "$folder/Export check.$ext"; done
+      sips -g pixelWidth -g pixelHeight "$folder/Export check.png" > "$folder/dimensions"
+      grep -q "pixelWidth: 4800" "$folder/dimensions"
+      grep -q "pixelHeight: 2400" "$folder/dimensions"
+    fi
+  done
+done

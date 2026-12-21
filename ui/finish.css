@@ -53,9 +53,23 @@ header#bar {
   margin: 0 6px;
 }
 #bar #status {
+  display: flex;
+  flex: none;
   font-size: 12px;
   color: #607469;
   gap: 4px;
+}
+#bar #status.problem {
+  color: #a33224;
+}
+#bar #status.problem span {
+  display: inline;
+}
+#dialog:focus {
+  outline: none;
+}
+#inspector {
+  scroll-padding-block: 52px 65px;
 }
 #bar #status svg {
   width: 15px;
@@ -333,9 +347,6 @@ summary:focus-visible {
   }
   #bar #brand {
     padding: 0;
-  }
-  #bar #status {
-    display: none;
   }
   #tools button[data-act='tidy'],
   #tools button[data-act='guide'] {

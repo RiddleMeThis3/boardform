@@ -263,8 +263,11 @@ function validate(obj) {
   return upgradeBoard(b, obj.version >= 3 ? null : obj);
 }
 // A forward layout uses the longest incoming path and ignores cycle-closing edges.
-function tidy(b) {
-  const nodes = b.nodes.filter((n) => !['note', 'text'].includes(n.shape));
+function tidy(b, initial = false) {
+  // A draft needs a position for every label. Preserve free annotations once
+  // the user has placed them on a diagram.
+  const shapes = b.nodes.filter((n) => !['note', 'text'].includes(n.shape));
+  const nodes = initial || !shapes.length ? b.nodes : shapes;
   if (!nodes.length) return;
   const ids = new Set(nodes.map((n) => n.id)),
     next = new Map(nodes.map((n) => [n.id, []])),
@@ -304,7 +307,7 @@ function tidy(b) {
     grid = layers.map((list, col) => list.map((n, row) => ({ n, col, row, total: list.length })));
   }
 
-  const top = b.nodes.some((n) => n.shape === 'note' && n.y <= 150) ? 195 : b.showTitle ? 124 : 24,
+  const top = nodes !== b.nodes && b.nodes.some((n) => n.shape === 'note' && n.y <= 150) ? 195 : b.showTitle ? 124 : 24,
     bot = b.showKey ? 643 : 696,
     maxRows = Math.max(...grid.flat().map((g) => g.total)),
     cw = 1360 / Math.min(cols, count),
@@ -341,12 +344,6 @@ function tidy(b) {
     n.y = manual ? ys[col][row] : top + ((row + 0.5) * (bot - top)) / total;
     keep(n, b);
   });
-  for (const e of b.edges)
-    if (ids.has(e.from) && ids.has(e.to)) {
-      const s = nodes.find((n) => n.id === e.from),
-        t = nodes.find((n) => n.id === e.to);
-      const cycle = depth(e.to) <= depth(e.from) && t.x < s.x;
-      e.route = cycle || (t.x < s.x && Math.abs(t.x - s.x) > cw * 1.1) ? 'bottom' : 'auto';
-      if (cycle) e.dash = true;
-    }
+  // The router recomputes automatic paths when the board is drawn. Layout
+  // must not rewrite the user's line styles, attachment points or routes.
 }

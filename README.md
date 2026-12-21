@@ -22,6 +22,7 @@ The first launch opens an editable example. Use **⌘N** for a blank board. The 
 - **Capture** your board from an iPhone, a Mac camera, a file or the clipboard. Crop out the room, add unfamiliar names, then choose an agent or local text recognition.
 - **Review** handwritten labels against magnified areas of the photo. Check ambiguous arrows and repeated labels before creating a new board.
 - **Edit** shapes, notes, branches, swimlanes and dependencies. Change a shape's meaning independently of its color variation. Hover for notes, click for details.
+- **Reuse** a group with ⌘D, or copy and paste it between boards with ⌘C and ⌘V. Nested items, internal connections and dependencies stay together.
 - **Resize** from a square corner or enter exact dimensions in the inspector. Shift stretches a shape and Option scales from the center. Select several shapes to scale them together. Press **1** to zoom to the selection and **0** to fit the board.
 - **Print** the 2:1 canvas on one sheet or across a tiled poster. Export editable JSON, SVG, PNG or PDF. The [guide](GUIDE.md) covers precision controls, styles, version history, scanning and printing.
 
@@ -55,7 +56,7 @@ Boards live in `~/Library/Application Support/Boardform/Boards/`. They can inclu
 
 ## Development
 
-Run `./tests/check.sh` with Python 3 installed. It builds an isolated native test app, starts a second process to exercise MCP, uses local fixtures for both provider CLIs, and tests scan review, the loopback phone receiver, persistence and exports. The editor checks exercise selection handles, numeric edits, undo, agent sizing and a PDF export, then relaunch the app to verify the saved drawing. The suite does not invoke paid models or open your library. The screenshots use the built-in example and a sample response.
+Run `./tests/check.sh` with Python 3 installed. It builds an isolated native test app, starts a second process to exercise MCP, uses local fixtures for both provider CLIs, and tests scan review, the loopback phone receiver, persistence and exports. The tests cover canvas gestures, clipboard operations, styles, layers, the library and every paper size and tile count. They exercise regular and minimum-size windows and relaunch the app to verify a saved drawing. Camera frames and external handoffs are simulated. The tests create files locally and never send a printer job. The suite does not invoke paid models or open your library. The screenshots use the built-in example and a sample response.
 
 The app is Swift, AppKit and WebKit. Start in [main.swift](main.swift) for the native shell, [BoardBridge.swift](BoardBridge.swift) for MCP, [AgentRunner.swift](AgentRunner.swift) for provider adapters and [ui/operations.js](ui/operations.js) for edit validation. Please use synthetic boards in bug reports and tests.
 

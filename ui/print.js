@@ -53,6 +53,7 @@ let pages = [],
   printW,
   printH;
 function printDialog() {
+  pageNo = 0;
   openModal(
     'print',
     'Print diagram',
@@ -81,10 +82,12 @@ function buildPages() {
   printW = w;
   printH = h;
   pages = [];
-  pageNo = 0;
   const m = currentSheet(),
     room = h - (m.enabled ? 69 : 0);
   $('#sheetFields').hidden = !m.enabled;
+  const save = $('#dialog [data-act=saveSheet]');
+  save.hidden = !m.enabled && !b.sheet?.enabled;
+  save.innerHTML = ic('Save') + (m.enabled ? 'Save to board' : 'Keep title block off');
   const bw = Math.min(w - 66, (room - 66) * 2),
     bh = bw / 2,
     x = (w - bw) / 2,
@@ -179,6 +182,7 @@ function buildPages() {
     n === 1
       ? 'The photo, grid and editor controls stay off the page.'
       : 'Use matching paper and scale throughout. Trim at the marks, then join in row order.';
+  pageNo = Math.min(pageNo, pages.length - 1);
   pagePreview();
 }
 function pagePreview() {
@@ -190,7 +194,8 @@ function pagePreview() {
 async function printAction(actId) {
   if (actId === 'saveSheet') {
     change(() => (b.sheet = currentSheet()));
-    return toast('Title block saved to this board');
+    buildPages();
+    return toast(b.sheet.enabled ? 'Title block saved to this board' : 'Title block turned off for this board');
   }
   if (['next', 'prev'].includes(actId)) {
     pageNo += actId === 'next' ? 1 : -1;
@@ -228,6 +233,7 @@ function nativeMenu(a) {
   if (['undo', 'redo'].includes(a) && active.matches('input:not([type=number]):not([type=range]),textarea'))
     return document.execCommand(a);
   if (modal) return;
+  if (document.body.classList.contains('focus') && ['all', 'undo', 'redo'].includes(a)) return;
   if (a === 'save') return flushEdits();
   run(a);
 }

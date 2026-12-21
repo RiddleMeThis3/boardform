@@ -105,7 +105,7 @@ function graphDraft(graph, title, layout, style) {
       a.scale = clamp(scale, 0.27, 0.96);
       keep(a, doc);
     }
-  } else tidy(doc);
+  } else tidy(doc, true);
   doc.photoAnalysis = copy(graph);
   doc.description = graph.nodes
     .flatMap((t) => ['[' + t.shape + '] ' + t.label, ...t.notes.map((s) => '- ' + s)])
@@ -330,7 +330,12 @@ function setupVision() {
     if (t.dataset.inkKey) {
       const id = +t.closest('[data-ink]').dataset.ink,
         n = g.nodes.find((v) => v.id === id);
-      n[t.dataset.inkKey] = t.dataset.inkKey === 'notes' ? t.value.split('\n') : t.value;
+      if (t.dataset.inkKey === 'notes') {
+        n.notes = t.value.split('\n').map((s) => s.trim()).filter(Boolean);
+        const count = n.notes.length;
+        t.closest('[data-ink]').querySelector('.inkNotes').textContent =
+          count ? count + (count === 1 ? ' note' : ' notes') : 'Add note';
+      } else n[t.dataset.inkKey] = t.value;
       if (t.dataset.inkKey === 'label')
         for (let option of $$('[data-arrow-key] option'))
           if (+option.value === id) option.textContent = id + ' · ' + (t.value || 'Unreadable');

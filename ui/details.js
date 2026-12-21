@@ -38,6 +38,34 @@ function detailButton(n) {
 }
 let detailID = '',
   returnPath = [];
+function pointFields(notes) {
+  return notes.map((t, i) =>
+    `<div class="bullet"><textarea data-bullet="${i}" rows="1" aria-label="Point ${i + 1}" maxlength="2000" placeholder="Add a point">${esc(t)}</textarea>${btn('cut:' + i, 'X', 'Remove point ' + (i + 1), '', 15)}</div>`
+  ).join('') + act('bullet', 'Add point', 'Plus', 'link');
+}
+const draftPoints = () => $$('#infoPoints textarea').map((t) => t.value);
+function editPoints(command, index) {
+  const draft = $('#infoPoints');
+  const notes = draft ? draftPoints() : getNode(selected).notes;
+  const add = command === 'bullet';
+  if (add && notes.length >= 120) return toast('A shape can hold up to 120 points.');
+  const at = index == null ? notes.length : +index + (add ? 1 : 0);
+  const edit = () => add ? notes.splice(at, 0, '') : notes.splice(at, 1);
+  if (draft) {
+    edit();
+    draft.innerHTML = pointFields(notes);
+    $$('#infoPoints textarea').forEach(autosize);
+  } else {
+    change(edit);
+    panel.querySelector('[data-notes]').open = true;
+  }
+  const root = draft || panel;
+  const target = root.querySelector('[data-bullet="' + (add ? at : Math.max(0, at - 1)) + '"]');
+  if (!target) return root.querySelector('[data-act="bullet"]').focus();
+  target.focus();
+  target.setSelectionRange(target.value.length, target.value.length);
+  target.scrollIntoView({ block: 'nearest' });
+}
 function detailDialog(id, edit = false) {
   const n = getNode(id);
   if (!n) return;
@@ -77,7 +105,7 @@ function detailDialog(id, edit = false) {
       );
     body =
       (body || '<p class="sub">Add context, a reference, or a dependency to this shape.</p>') +
-      `<div class="actions">${act('editInfo:' + id, 'Edit details', 'Pencil', 'line') + act('close', 'Done', null, 'primary')}</div>`;
+      `<div class="actions">${document.body.classList.contains('focus') ? '' : act('editInfo:' + id, 'Edit details', 'Pencil', 'line')}${act('close', 'Done', null, 'primary')}</div>`;
   } else {
     const options = library
       .filter((t) => t.id !== b.id)
@@ -91,17 +119,23 @@ function detailDialog(id, edit = false) {
       )
       .join('');
     body = `<label for="infoText" class="field">Description</label><textarea id="infoText" rows="4" maxlength="6000" placeholder="Intent, decisions or instructions">${esc(n.details)}</textarea>
+  <div class="field">Hover notes</div><div id="infoPoints">${pointFields(n.notes)}</div>
   <label for="references" class="field">References · one URL or citation per line</label><textarea id="references" rows="2" maxlength="3000">${esc(n.refs)}</textarea>
   <label class="field" for="linked">Linked diagram</label><select id="linked"><option value="">No linked board</option>${n.linked && !linked ? opt(n.linked, 'Unavailable on this Mac', n.linked) : ''}${options}</select>
   <label class="field">Depends on</label><div class="dependencyList">${rows || '<p class="sub">Add another shape to set a dependency.</p>'}</div>
   <div class="actions">${act('close', 'Cancel') + act('applyInfo', 'Save details', 'Check', 'primary')}</div>`;
   }
   openModal('info', title, body);
+  $$('#infoPoints textarea').forEach(autosize);
 }
+dialog.addEventListener('input', (e) => {
+  if (e.target.matches('#infoPoints textarea')) autosize(e.target);
+});
 function saveDetails() {
   const n = getNode(detailID);
   if (!n) return;
   const fields = {
+    notes: draftPoints().filter((t) => t.trim()),
     details: $('#infoText').value.trim(),
     refs: $('#references').value.trim(),
     linked: $('#linked').value,

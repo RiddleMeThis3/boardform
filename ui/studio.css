@@ -336,7 +336,7 @@
 #sheetFields input {
   padding: 6px;
 }
-#sheetFields .link {
+.printControls [data-act='saveSheet'] {
   min-height: 28px;
   padding: 0 5px;
 }

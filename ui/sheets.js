@@ -19,7 +19,7 @@ function sheetFields() {
  ${field('Project', 'project', m.project || folderPath(folderOf(b.id)?.id), 56)}
  <div class="fields two"><div>${field('Drawing no.', 'reference', m.reference, 32)}</div><div>${field('Revision', 'revision', m.revision, 16)}</div>
  <div>${field('Issue date', 'date', m.date || dayNow(), 24)}</div><div>${field('Prepared by', 'author', m.author, 38)}</div></div>
- ${act('saveSheet', 'Save to board', 'Save', 'link')}</div>`;
+ </div>${act('saveSheet', 'Save to board', 'Save', 'link')}`;
 }
 function currentSheet() {
   let m = { enabled: $('#titleBlock').checked };

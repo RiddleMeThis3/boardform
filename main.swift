@@ -102,6 +102,12 @@ final class BoardApp: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWit
   let reader = AgentRunner()
   let boardBridge = BoardBridge()
   let storage = BoardStorage()
+  private let selectionType = NSPasteboard.PasteboardType("local.boardform.editor.selection")
+  #if QA
+    private let selectionBoard = NSPasteboard.withUniqueName()
+  #else
+    private let selectionBoard = NSPasteboard.general
+  #endif
   func applicationDidFinishLaunching(_ note: Notification) {
     do {
       #if QA
@@ -125,7 +131,7 @@ final class BoardApp: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWit
       base.submenu = submenu
       for (text, sel, key) in items {
         let m = submenu.addItem(withTitle: text, action: sel, keyEquivalent: key)
-        if [#selector(jsAction(_:)), #selector(quit)].contains(sel) { m.target = self }
+        if [#selector(jsAction(_:)), #selector(editAction(_:)), #selector(quit)].contains(sel) { m.target = self }
       }
     }
     let j = #selector(jsAction(_:))
@@ -145,8 +151,8 @@ final class BoardApp: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWit
     menu(
       "Edit",
       [
-        ("Undo", j, "z"), ("Redo", j, "Z"), ("Cut", #selector(NSText.cut(_:)), "x"),
-        ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"),
+        ("Undo", j, "z"), ("Redo", j, "Z"), ("Cut", #selector(editAction(_:)), "x"),
+        ("Copy", #selector(editAction(_:)), "c"), ("Paste", #selector(editAction(_:)), "v"),
         ("Select All", j, "a"),
       ])
     menu(
@@ -178,6 +184,11 @@ final class BoardApp: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWit
     window.titlebarAppearsTransparent = true
     window.titleVisibility = .hidden
     window.minSize = NSSize(width: 900, height: 620)
+    #if QA
+      if ProcessInfo.processInfo.environment["BOARD_TEST_COMPACT"] == "1" {
+        window.setContentSize(window.minSize)
+      }
+    #endif
     window.delegate = self
     window.center()
     let conf = WKWebViewConfiguration()
@@ -221,6 +232,23 @@ final class BoardApp: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWit
     decisionHandler: @escaping (WKPermissionDecision) -> Void
   ) {
     decisionHandler(frame.isMainFrame && type == .camera ? .grant : .deny)
+  }
+  @objc func editAction(_ item: NSMenuItem) {
+    let selectors = ["Cut": #selector(NSText.cut(_:)), "Copy": #selector(NSText.copy(_:)),
+                     "Paste": #selector(NSText.paste(_:))]
+    guard let selector = selectors[item.title] else { return }
+    guard window.isKeyWindow else {
+      NSApp.sendAction(selector, to: nil, from: item)
+      return
+    }
+    web.callAsyncJavaScript("return await editSelection(command)",
+      arguments: ["command": item.title.lowercased()], in: nil, in: .page
+    ) { result in
+      // Leave text editing, image paste and system panels to the responder chain.
+      if case .success(let value) = result, value as? Bool == false {
+        NSApp.sendAction(selector, to: nil, from: item)
+      }
+    }
   }
   @objc func jsAction(_ item: NSMenuItem) {
     let actions = [
@@ -376,11 +404,20 @@ final class BoardApp: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWit
               "path": path, "codex": codex != nil, "claude": claude != nil,
               "codexPath": codex?.path ?? "", "claudePath": claude?.path ?? "",
             ] as [String: Any], nil)
+        case "copySelection", "hasSelection":
+          // Keep all diagram content in this process. Only an opaque token goes on the pasteboard.
+          guard UUID(uuidString: id) != nil else { throw BoardError.problem("Invalid selection") }
+          if op == "copySelection" {
+            selectionBoard.prepareForNewContents(with: .currentHostOnly)
+            replyHandler(selectionBoard.setString(id, forType: selectionType), nil)
+          } else {
+            replyHandler(selectionBoard.string(forType: selectionType) == id, nil)
+          }
         case "copyCommand":
           guard let text = d["command"] as? String, text.hasSuffix(" --mcp"), text.count < 5000
           else { throw BoardError.problem("Invalid setup command.") }
-          NSPasteboard.general.clearContents()
-          replyHandler(NSPasteboard.general.setString(text, forType: .string), nil)
+          selectionBoard.clearContents()
+          replyHandler(selectionBoard.setString(text, forType: .string), nil)
         case "mcp":
           if d["enabled"] as? Bool == true {
             try boardBridge.open(web)
@@ -517,6 +554,7 @@ final class BoardApp: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWit
   #if QA
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
       Task {
+        defer { selectionBoard.releaseGlobally() }
         do {
           let code = try String(
             contentsOf: dataDir.appendingPathComponent("qa.js"), encoding: .utf8)

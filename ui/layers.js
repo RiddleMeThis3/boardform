@@ -250,6 +250,7 @@ function outlineDialog() {
   );
 }
 function jump(id) {
+  if (document.body.classList.contains('focus')) focusMode(false);
   const t = getNode(id) || byFrame(id);
   if (!t) return;
   if (hiddenBy(t)) change(() => ancestors(t).forEach((p) => (p.collapsed = false)), false);
@@ -387,7 +388,6 @@ function tidyFrames() {
     (f) => !hiddenBy(f) && !f.collapsed && children(f).length && !children(f).some((t) => t.kind),
   );
   if (!list.length) return toast('Expand a group with shapes to arrange its contents.');
-  clearSelection();
   change(() => {
     for (const f of list) {
       const items = children(f).sort((a, b) => a.x - b.x || a.y - b.y);
@@ -418,6 +418,7 @@ function tidyFrames() {
       }
     }
   });
+  clearSelection();
   fit();
   toast('Arranged shapes in leaf containers · ⌘Z to undo');
 }

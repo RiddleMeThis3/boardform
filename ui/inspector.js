@@ -340,32 +340,12 @@ function moveGroup(items, dx, dy) {
     a.n.y = a.y + dy;
   }
 }
-function duplicate() {
-  const group = selection();
-  if (!group.length) return;
-  record();
-  const ids = new Map();
-  let copies = group.map((n) => {
-    let item = copy(n);
-    item.id = uid();
-    ids.set(n.id, item.id);
-    return item;
-  });
-  for (let t of copies) t.depends = (t.depends || []).map((id) => ids.get(id) || id);
-  moveGroup(positions(copies), 36, 38);
-  b.nodes.push(...copies);
-  b.edges.push(
-    ...b.edges
-      .filter((e) => ids.has(e.from) && ids.has(e.to))
-      .map((e) => ({ ...e, id: uid(), from: ids.get(e.from), to: ids.get(e.to) })),
-  );
-  changed();
-  selectGroup([...ids.values()]);
-}
 function remove(id) {
-  if (!id) return;
-  const ids = multi.size ? multi : new Set([id]);
+  if (id) removeItems(multi.size ? multi : new Set([id]));
+}
+function removeItems(ids) {
   record();
+  b.frames = b.frames.filter(f => !ids.has(f.id));
   b.nodes = b.nodes.filter((n) => !ids.has(n.id));
   for (let n of b.nodes) if (n.depends) n.depends = n.depends.filter((k) => !ids.has(k));
   b.edges = b.edges.filter((e) => ![e.id, e.from, e.to].some((v) => ids.has(v)));
@@ -474,18 +454,13 @@ function nodeDetail(n) {
  ${types.includes(n.role) ? picker('outline', 'Outline', { '': 'Inherit', ...patterns }, n.outline || '') : ''}
  ${n.role !== 'text' ? optSize('border', 'Line width', n.border, d.border ?? b.guide.outline) : ''}
  ${['rect', 'double'].includes(n.shape) ? optSize('radius', 'Corner radius', n.radius, d.radius ?? b.guide.radius) : ''}</div>
- ${types.includes(n.role) ? `<div class="pair"><b>Symbol</b>${act('symbol', (n.showIcon && n.icon ? artwork(n.icon, ink, 18) : 'None') + ic('ChevronDown', 15), null, 'line')}</div>` : ''}
+ ${types.includes(n.role) ? `<div class="pair"><b>Symbol</b>${act('symbol', (n.showIcon && n.icon ? artwork(n.icon, ink, 18) : 'None') + ic('ChevronDown', 15), null, 'line', 'aria-label="Choose symbol"')}</div>` : ''}
  <p class="sub">Long labels shrink to fit. Clear a field to inherit its style.</p>
  <div class="pair">${act('copyStyle', 'Copy style', null, 'link')}${copiedStyle ? act('pasteStyle', 'Paste style', null, 'link') : ''}${act('reset', 'Reset', null, 'link')}</div>`,
     ) +
     block(
       'Hover notes · ' + n.notes.length,
-      n.notes
-        .map(
-          (t, i) =>
-            `<div class="bullet"><textarea data-bullet="${i}" rows="1" aria-label="Point ${i + 1}" maxlength="2000" placeholder="Add a point">${esc(t)}</textarea>${btn('cut:' + i, 'X', 'Remove point', '', 15)}</div>`,
-        )
-        .join('') + act('bullet', 'Add point', 'Plus', 'link'),
+      pointFields(n.notes),
       true,
     )
   );
@@ -543,7 +518,7 @@ function connectionDetail(e) {
     picker('ends', 'Arrowheads', { arrow: 'End', both: 'Both ends', none: 'None' }, e.ends || 'arrow') +
     picker('pattern', 'Line style', patterns, e.pattern || (e.dash ? 'dash' : 'solid')) +
     numberField('weight', 'Width', e.weight == null ? null : e.weight * z, 0.2 * z, 24 * z, 0.1, roundedField(b.guide.line * z)) +
-    numberField('bend', 'Elbow radius', e.bend, 0, 32, 1, b.guide.bend) +
+    (e.route === 'straight' ? '' : numberField('bend', 'Elbow radius', e.bend, 0, 32, 1, b.guide.bend)) +
     (['auto', 'vertical'].includes(e.route)
       ? numberField('trunk', 'Split position %', e.trunk, 10, 90, 1, 50)
       : '') +
@@ -599,26 +574,14 @@ function renderPanel() {
     if (el.dataset.block.startsWith('Hover notes')) el.dataset.notes = '';
     if (state.has(el.dataset.block)) el.open = state.get(el.dataset.block);
     el.ontoggle = () => {
-      if (el.open) $$('.bullet textarea').forEach(autosize);
+      if (el.open) $$('#inspector .bullet textarea').forEach(autosize);
     };
   });
-  $$('.bullet textarea').forEach(autosize);
+  $$('#inspector .bullet textarea').forEach(autosize);
   panel.scrollTop = old;
 }
-const shapeProps = [
-  'width',
-  'height',
-  'fontSize',
-  'border',
-  'radius',
-  'weight',
-  'align',
-  'outline',
-  'scale',
-  'sized',
-  'showIcon',
-  'icon',
-];
+// Appearance and geometry have separate reset controls.
+const shapeProps = ['fontSize', 'border', 'radius', 'weight', 'align', 'outline', 'showIcon', 'icon'];
 function inspectAction(a, v) {
   const list = selection(),
     n = list[0],
@@ -653,7 +616,7 @@ function inspectAction(a, v) {
     case 'arrange':
       return change(() => arrange(v));
     case 'copyStyle':
-      copiedStyle = copy(n);
+      copiedStyle = Object.fromEntries([...shapeProps, 'variant', 'role', 'scale'].map((k) => [k, n[k]]));
       renderPanel();
       return toast('Style copied');
     case 'pasteStyle':
@@ -662,12 +625,16 @@ function inspectAction(a, v) {
           for (let key of shapeProps)
             if (copiedStyle[key] == null) delete t[key];
             else t[key] = copiedStyle[key];
+          // Match the displayed typography even across different shape scales.
+          for (const [key, lo, hi] of instanceRanges.slice(2))
+            if (t[key] != null) t[key] = clamp(t[key] * copiedStyle.scale / t.scale, lo, hi);
           if (t.role === copiedStyle.role) t.variant = copiedStyle.variant;
         });
       break;
     case 'reset':
       if (e)
         return change(() => {
+          e.route = 'auto';
           for (let k of [
             'weight',
             'bend',
@@ -684,7 +651,6 @@ function inspectAction(a, v) {
         });
       return each((t) => {
         for (let key of shapeProps) delete t[key];
-        t.scale = 1;
         t.variant = variantDefault(b, t.role);
         t.icon = roles[t.role].icon || '';
       });

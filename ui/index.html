@@ -35,7 +35,7 @@
     <div id="flyout" hidden></div>
     <div id="peek" hidden></div>
     <div id="tip" hidden></div>
-    <div id="shade" hidden><section id="dialog" role="dialog" aria-modal="true"></section></div>
+    <div id="shade" hidden><section id="dialog" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="dialogTitle"></section></div>
     <div id="toast" role="status" hidden></div>
     <div id="printRoot"></div>
     <input type="file" accept="image/*,.heic,.heif" id="picture" hidden />
@@ -47,6 +47,7 @@
     <script src="diagram.js"></script>
     <script src="app.js"></script>
     <script src="inspector.js"></script>
+    <script src="clipboard.js"></script>
     <script src="vision.js"></script>
     <script src="scan.js"></script>
     <script src="layers.js"></script>

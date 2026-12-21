@@ -206,7 +206,7 @@ change(() => (b.title = 'Edited board'));
 await persist();
 await historyDialog();
 expect(historyItems[0].title === 'Before editing', 'Version title');
-await restoreVersion(0);
+await action('restoreVersion:0');
 expect(b.title === 'Release handoff' && b.frames.length === 4, 'Version restore');
 const id = b.id;
 await workspaceAction('addProject');
@@ -272,12 +272,12 @@ await exportFile('json');
 await exportFile('svg');
 
 offerTransfer();
-await startTransfer();
+await action('startQR');
 expect(
   scan.transfer === 'waiting' && $('#photoBox img')?.src.startsWith('data:image/png'),
   'Expected a QR code',
 );
-endTransfer();
+await action('stopQR');
 expect(!scan.transfer, 'Transfer cancellation');
 closeModal();
 const info = await bridge('beginTransfer');
@@ -327,6 +327,27 @@ expect(
   $('#photoZoom canvas') && $('#uncertainCount').textContent === '3 to check',
   'Uncertain handwriting with crop',
 );
+// Drive the same controls used to repair a missed word and an arrow.
+await scanAction('inkAdd');
+const extraInk = scan.graph.nodes.at(-1).id;
+const row = '[data-ink="' + extraInk + '"] ';
+fill(row + 'input', 'Annotated test');
+fill(row + 'select', 'document');
+await scanAction('inkNotes', String(extraInk));
+fill(row + 'textarea', 'One\n\nTwo');
+expect($(row + '.inkNotes').textContent === '2 notes' &&
+  scan.result.nodes.at(-1).role === 'document' && scan.result.nodes.at(-1).notes.length === 2,
+  'Reviewed type and note count');
+await scanAction('inkConfirm', String(extraInk));
+await scanAction('inkConnect');
+fill('[data-wire="3"] [data-arrow-key=to]', String(extraInk));
+fill('[data-wire="3"] [data-arrow-key=label]', 'Proceed');
+await scanAction('inkCheck', '3');
+expect(scan.result.edges.at(-1).label === 'Proceed' &&
+  scan.result.edges.at(-1).to === scan.result.nodes.at(-1).id, 'Add and confirm arrow');
+await scanAction('inkCut', '3');
+await scanAction('inkRemove', String(extraInk));
+expect(scan.result.nodes.length === 4 && scan.result.edges.length === 3, 'Remove added items');
 await scanAction('inkAlt', '2-0');
 expect(scan.result.nodes[1].label === 'Access?', 'Alternative reading');
 await scanAction('inkReverse', '2');
@@ -393,6 +414,12 @@ for (const providerName of ['codex', 'claude']) {
   const initialBoard = JSON.stringify(b);
   provider = providerName;
   openAgent();
+  await agentAction('agentSetup');
+  expect(!$('#mcpSetup').hidden, 'MCP setup visibility');
+  await agentAction('agentCopy', '0');
+  await agentAction('agentDirect');
+  $('[data-act="agentExample:0"]').click();
+  expect($('#agentPrompt').value && !$('[data-act=agentRun]').disabled, 'Example agent request');
   $('#agentPrompt').value = 'Test the selection';
   await askAgent();
   expect(
@@ -403,6 +430,10 @@ for (const providerName of ['codex', 'claude']) {
   await agentAction('agentBefore');
   await agentAction('agentAfter');
   expect($('#agentPreview').textContent.replace(/\s/g, '').includes('Discoveryphase'), 'After preview');
+  await agentAction('agentRevise');
+  expect($('#includePrevious input').checked && !agentState.plan && JSON.stringify(b) === initialBoard,
+    'Revision starts from unchanged board with follow-up enabled');
+  await agentAction('agentRun');
   await agentAction('agentApply');
   expect(
     b.nodes[0].label === 'Discovery phase' &&
@@ -439,12 +470,18 @@ const structure = planChanges({
     { op: 'line', id: 'e', ends: 'arrow', pattern: 'dot' },
     { op: 'frame', id: 'f', label: 'Review', kind: 'section', x: 100, y: 100, width: 400, height: 220 },
     { op: 'parent', id: 'alt', frame: 'f' },
+    { op: 'theme', value: 'mono' },
+    { op: 'type', id: 'alt', role: 'document' },
+    { op: 'details', id: 'alt', text: 'Checked' },
+    { op: 'collapse', id: 'f', value: true },
     { op: 'depends', id: 'alt', items: ['new'] },
     { op: 'move', id: 'alt', x: 328, y: 198 },
   ],
 }).doc;
 expect(
-  structure.nodes.at(-1).parent === structure.frames[0].id &&
+  structure.style === 'mono' && structure.frames[0].collapsed &&
+    structure.nodes.at(-1).role === 'document' && structure.nodes.at(-1).details === 'Checked' &&
+    structure.nodes.at(-1).parent === structure.frames[0].id &&
     structure.edges.at(-1).to === structure.nodes.at(-1).id &&
     structure.edges.at(-1).pattern === 'dot',
   'New IDs resolve in order',
@@ -462,7 +499,10 @@ async function waitUntil(fn, message) {
   expect(fn(), message);
 }
 expect(boardTool({ name: 'board_read' }).error, 'No default sharing');
-await shareAgent('board');
+openAgent();
+await agentAction('agentSetup');
+await agentAction('agentShare');
+closeModal();
 await waitUntil(() => !!agentState.plan?.external, 'Waiting for MCP proposal');
 expect(b.title === 'Product launch' && agentState.plan.doc.title === 'Via MCP', 'MCP edits require approval');
 await agentAction('agentApply');
@@ -472,7 +512,7 @@ closeModal();
 expect(agentState.status === 'Dismissed' && b.title === 'Via MCP', 'Dismiss leaves the board unchanged');
 startScan();
 await scanPhoto('data:image/jpeg;base64,' + image);
-await shareAgent('photo');
+await agentAction('agentPhoto');
 await waitUntil(() => !!scan.graph, 'Waiting for external transcription');
 expect(!agentState.scan && scan.graph.nodes[0].label === 'Test page', 'One-shot external scan submission');
 closeModal();
@@ -481,7 +521,7 @@ expect(!agentState.board, 'Switching boards ends sharing');
 // A scan-only share must send the receipt before its final port closes.
 startScan();
 await scanPhoto('data:image/jpeg;base64,' + image);
-await shareAgent('photo');
+await agentAction('agentPhoto');
 await waitUntil(() => !!scan.graph, 'Waiting for a photo-only agent');
 expect(!agentState.scan && !agentState.board, 'Scan-only access ends on submission');
 closeModal();

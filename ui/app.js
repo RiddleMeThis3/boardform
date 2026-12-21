@@ -22,7 +22,6 @@ let b,
   unit = 1,
   drag = null,
   held = false,
-  showGrid = true,
   modal = '',
   popup = '',
   storeTimer,
@@ -56,9 +55,12 @@ function openModal(name, title, content, large = false) {
   clearTimeout(toastTimer);
   $('#toast').hidden = true;
   modal = name;
+  // A keyboard command may have opened the dialog from a live inspector field.
+  $('#bar').inert = $('#space').inert = true;
   dialog.className = large ? 'large' : '';
-  dialog.innerHTML = `<div class="row head"><h2>${title}</h2>${btn('close', 'X', 'Close')}</div>${content}`;
+  dialog.innerHTML = `<div class="row head"><h2 id="dialogTitle">${title}</h2>${btn('close', 'X', 'Close')}</div>${content}`;
   shade.hidden = false;
+  dialog.focus({ preventScroll: true });
   dialog.scrollTop = 0;
 }
 function closeModal() {
@@ -70,11 +72,13 @@ function closeModal() {
     stopCamera();
   }
   modal = '';
+  $('#bar').inert = $('#space').inert = false;
   shade.hidden = true;
   dialog.innerHTML = '';
 }
 function closeFly() {
   fly.hidden = true;
+  fly.replaceChildren();
   popup = '';
 }
 function follow(el, x, y) {
@@ -90,6 +94,7 @@ function flyout(el, id, html, dir = 'down') {
   popup = id;
   fly.hidden = false;
   fly.innerHTML = html;
+  fly.scrollTop = 0;
   follow(
     fly,
     dir === 'left' ? left - fly.offsetWidth - 7 : Math.min(innerWidth - fly.offsetWidth - 14, left),
@@ -103,6 +108,8 @@ function status(name) {
     esc(name) +
     '</span>';
   $('#status').dataset.tip = name === 'Saved' ? 'Saved on this Mac' : name;
+  $('#status').ariaLabel = $('#status').dataset.tip;
+  $('#status').classList.toggle('problem', !['Saved', 'Saving…'].includes(name));
 }
 let saveTail = Promise.resolve();
 function persist(active = b) {
@@ -144,8 +151,11 @@ async function writeBoard(active, owner, token) {
   }
 }
 const historyState = () => JSON.stringify({ ...b, photo: undefined });
+function historyEntry(state = historyState()) {
+  return { state, selection: multi.size ? [...multi] : selected ? [selected] : [] };
+}
 function record(before = historyState()) {
-  past.push(before);
+  past.push(historyEntry(before));
   if (past.length > 80) past.shift();
   future = [];
   historyButtons();
@@ -162,11 +172,12 @@ function stepHistory(rev) {
   finishField();
   const stack = rev ? future : past;
   if (!stack.length) return;
-  (rev ? past : future).push(historyState());
-  b = { ...JSON.parse(stack.pop()), photo: b.photo };
+  (rev ? past : future).push(historyEntry());
+  const entry = stack.pop();
+  b = { ...JSON.parse(entry.state), photo: b.photo };
   const visible = scene(b);
   const ids = new Set([...visible.nodes, ...visible.edges, ...visible.frames].map((t) => t.id));
-  selectGroup((multi.size ? [...multi] : [selected]).filter((id) => ids.has(id)));
+  selectGroup(entry.selection.filter((id) => ids.has(id)));
   renderTitle();
   changed();
   historyButtons();
@@ -177,6 +188,7 @@ async function readBoard(id) {
 async function useBoard(obj, save = true, linked = false) {
   if (b && !(await flushEdits())) return;
   changeAgentBoard();
+  document.body.classList.remove('focus');
   if (!linked) returnPath = [];
   multi.clear();
   b = upgradeBoard(obj);
@@ -215,12 +227,12 @@ async function boot() {
 }
 function header() {
   $('#bar').innerHTML =
-    `<button id="brand" data-act="library" data-tip="My boards">${logo}<span>Boardform</span></button><div class="vline"></div>
+    `<button id="brand" data-act="library" aria-label="My boards" data-tip="My boards">${logo}<span>Boardform</span></button><div class="vline"></div>
  ${returnPath.length ? btn('backBoard', 'ArrowLeft', 'Back to previous diagram') : ''}<button id="docTitle" data-act="docmenu" data-tip="Board menu"><span></span>${ic('ChevronDown', 16)}</button>
- <div id="status"></div><div class="grow"></div>
+ <div id="status" role="status"></div><div class="grow"></div>
  ${b.photo ? btn('reference', 'Image', 'View source photo') : ''}
- ${act('export', '<span class="textCollapse">Export</span>' + ic('ChevronDown', 15), 'Download')}
- ${act('print', '<span class="textCollapse">Print</span>', 'Printer', 'line')}
+ ${act('export', '<span class="textCollapse">Export</span>' + ic('ChevronDown', 15), 'Download', '', 'aria-label="Export" data-tip="Export a copy"')}
+ ${act('print', '<span class="textCollapse">Print</span>', 'Printer', 'line', 'aria-label="Print" data-tip="Print or save PDF  ⌘P"')}
  <div class="vline"></div>
  ${act('agent', '<span>Agent<span id="agentSharing"></span></span>', 'Sparkles', 'line', 'id="askAgent" data-tip="Ask an agent  ⌘K"')}
  ${native ? act('iphone', '<span class="textCollapse">iPhone</span>', 'Smartphone', '', 'aria-label="iPhone" data-tip="Take a photo with your iPhone"') : ''}
@@ -299,7 +311,7 @@ function resize() {
   });
   view.style.backgroundPosition = pan[0] + 'px ' + pan[1] + 'px';
   view.style.backgroundSize = 21 * zoom + 'px ' + 21 * zoom + 'px';
-  view.style.backgroundImage = showGrid && !focus ? '' : 'none';
+  view.style.backgroundImage = aids.grid && !focus ? '' : 'none';
   rulers();
   showTransform();
   if ($('#zoomLabel')) $('#zoomLabel').textContent = Math.round(zoom * 100) + '%';
@@ -345,7 +357,7 @@ function draw() {
   );
   showTransform();
   $('#empty')?.remove();
-  if (!b.nodes.length && !b.frames.length && tool === 'select')
+  if (!b.nodes.length && !b.frames.length && tool === 'select' && !document.body.classList.contains('focus'))
     view.insertAdjacentHTML(
       'beforeend',
       `<div id="empty"><h3>Start your diagram</h3><div class="row">${act('shape', 'Add a shape', 'Shapes', 'line')}${act('scan', 'Scan board', 'Camera', 'primary')}</div></div>`,
@@ -410,9 +422,10 @@ function addNode(x, y) {
 }
 function connect(a, c, startSide = 'auto', endSide = 'auto') {
   if (!a || !c || a.id === c.id) return;
-  if (b.edges.some((e) => e.from === a.id && e.to === c.id)) {
-    toast('These shapes are already connected');
-    return;
+  const existing = b.edges.find((e) => e.from === a.id && e.to === c.id);
+  if (existing) {
+    choose(existing.id);
+    return toast('Selected the existing connection');
   }
   record();
   let e = { ...edge(a, c), startSide, endSide };
@@ -458,7 +471,7 @@ function settings() {
  ${[
    ['showTitle', 'Show title', b.showTitle],
    ['showKey', 'Show shape key', b.showKey],
-   ['grid', 'Show dot grid while editing', showGrid],
+   ['grid', 'Show dot grid while editing', aids.grid],
  ]
    .map(
      ([id, t, v]) =>
@@ -482,6 +495,7 @@ function help() {
    ['Rulers / bypass snap', 'R / hold Option'],
    ['Details', 'Click a note badge'],
    ['Select multiple / all', '⇧ click / ⌘A'],
+   ['Cut / copy / paste selection', '⌘X / ⌘C / ⌘V'],
    ['Move selection', 'Arrows · ⇧ for 10'],
    ['Scale selection', 'Drag a square corner'],
    ['Stretch shape / resize from center', '⇧ drag / ⌥ drag'],
@@ -499,6 +513,9 @@ function help() {
 }
 function focusMode(enable) {
   document.body.classList.toggle('focus', enable);
+  const toggle = $('#bottom [data-act="focus"]');
+  toggle.ariaLabel = toggle.dataset.tip = enable ? 'Exit focus mode  Esc' : 'Focus mode  F';
+  toggle.innerHTML = ic(enable ? 'Shrink' : 'Maximize');
   setTool('select');
   fit();
 }
@@ -651,15 +668,20 @@ async function action(id, el) {
       return guideDialog(n?.role);
     case 'settings':
       return settings();
-    case 'applySettings':
+    case 'applySettings': {
+      const grid = $('#grid').checked;
       change(() => {
         b.style = $('#appearance').value;
         b.showTitle = $('#showTitle').checked;
         b.showKey = $('#showKey').checked;
-        showGrid = $('#grid').checked;
       });
+      const gridChanged = aids.grid !== grid;
+      aids.grid = grid;
       resize();
-      return closeModal();
+      closeModal();
+      if (gridChanged) await saveWorkspace();
+      return;
+    }
     case 'copyBoard':
       return newInFolder(
         { ...copy(b), id: uid(), title: b.title + ' copy', modified: Date.now() },
@@ -738,11 +760,8 @@ async function action(id, el) {
         if (e.trunk) e.trunk = 100 - e.trunk;
       });
     case 'cut':
-      return change(() => n.notes.splice(+v, 1));
     case 'bullet':
-      change(() => n.notes.push(''));
-      panel.querySelector('[data-notes]').open = true;
-      return $$('.bullet textarea').at(-1).focus();
+      return editPoints(a, v);
     case 'minus':
     case 'plus':
       return zoomBy(a === 'plus' ? 1.2 : 1 / 1.2);
@@ -755,8 +774,8 @@ async function action(id, el) {
     case 'tidy':
       if (b.frames.length) return tidyFrames();
       if (!b.nodes.length) return toast('Add shapes to arrange them');
-      clearSelection();
       change(() => tidy(b));
+      clearSelection();
       fit();
       return toast('Shapes arranged · ⌘Z to undo');
     case 'import':
@@ -783,6 +802,14 @@ async function action(id, el) {
 function run(id, el) {
   action(id, el).catch((e) => toast(e.message || String(e), 5500));
 }
+// Assistive technologies can activate SVG buttons with a click alone.
+board.addEventListener('click', (e) => {
+  const id = e.target.closest('[data-node]')?.dataset.node;
+  if (!id || e.detail || modal || drag || tool !== 'select' || held) return;
+  if (document.body.classList.contains('focus')) {
+    if (hasDetails(getNode(id))) detailDialog(id);
+  } else choose(id);
+});
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-act]');
   if (t && !t.disabled) {
@@ -852,8 +879,8 @@ view.addEventListener('pointerdown', (e) => {
     f = byFrame(e.target.closest('[data-frame]')?.dataset.frame);
   if (tool === 'hand' || held || e.button === 1) drag = { kind: 'pan', pan: [...pan] };
   else if (document.body.classList.contains('focus')) {
-    if (n) hover(n, t);
-    return;
+    if (n && e.target.closest('[data-details]')) return detailDialog(n.id);
+    drag = { kind: 'pan', pan: [...pan] };
   } else if (tool === 'select' && e.target.dataset.resize) {
     drag = { kind: 'scale', box: measureSelection(), corner: e.target.dataset.resize, unit };
   } else if (tool === 'frame') drag = { kind: 'newFrame', ax: x, ay: y };
@@ -1020,9 +1047,24 @@ document.addEventListener('keydown', (e) => {
     else setTool('select');
     return;
   }
-  if (drag) return;
+  if (drag || e.isComposing) return;
+  if (e.target.hasAttribute('data-bullet') && !e.shiftKey && !cmd && !e.altKey) {
+    const empty = !e.target.value;
+    if (k === 'enter' || (k === 'backspace' && empty)) {
+      e.preventDefault();
+      if (!e.repeat) run((k === 'enter' ? 'bullet:' : 'cut:') + e.target.dataset.bullet);
+      return;
+    }
+  }
   if (modal) {
-    if (k === 'enter' && ['rename', 'new'].includes(modal)) run('acceptName');
+    if (k === 'enter' && e.target.matches('#name,#folderName,#templateName,#versionTitle,#saveName')) {
+      e.preventDefault();
+      const submit = {
+        name: 'acceptName', folderName: 'commitFolder:', templateName: 'commitTemplate',
+        versionTitle: 'checkpoint', saveName: 'saveProfile',
+      }[e.target.id];
+      if (!e.repeat) dialog.querySelector('[data-act^="' + submit + '"]')?.click();
+    }
     return;
   }
   if (cmd && k === 'k') {
@@ -1039,15 +1081,20 @@ document.addEventListener('keydown', (e) => {
     run('print');
     return;
   }
-  if (document.body.classList.contains('focus') && !['f', '+', '-', '0', '='].includes(k)) return;
+  if (e.target.dataset.node && (k === ' ' || k === 'enter')) {
+    e.preventDefault();
+    const id = e.target.dataset.node;
+    if (document.body.classList.contains('focus')) {
+      if (hasDetails(getNode(id))) detailDialog(id);
+    } else if (e.shiftKey) toggleGroup(id);
+    else choose(id, k === 'enter');
+    return;
+  }
+  if (document.body.classList.contains('focus') && (cmd || !['f', '+', '-', '0', '='].includes(k))) return;
   if (edit) {
     if (k === 'enter' && panel.contains(e.target) && e.target.matches('input')) {
       e.preventDefault();
       e.target.blur();
-    }
-    if (e.target.hasAttribute('data-bullet') && k === 'enter' && !e.shiftKey) {
-      e.preventDefault();
-      run('bullet');
     }
     return;
   }
@@ -1055,14 +1102,13 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     return run('aid:rulers');
   }
-  if (k === ' ' && !held) {
+  if (k === ' ' && !held && !e.target.closest('button,summary')) {
     held = true;
     cursors();
     e.preventDefault();
     return;
   }
-  if (k === 'enter' && (e.target.dataset.node || (selected && !e.target.closest('button,summary'))))
-    return choose(e.target.dataset.node || selected, true);
+  if (k === 'enter' && selected && !e.target.closest('button,summary')) return choose(selected, true);
   if (selected && (byFrame(selected) || getNode(selected)) && k.startsWith('arrow')) {
     e.preventDefault();
     let s = e.shiftKey ? 10 : 1;
